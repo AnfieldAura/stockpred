@@ -10,51 +10,55 @@
   <script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
   <style>
     :root {
-      /* Light Theme (Clean, Spacious, Zerodha Kite / TradingView Style) */
-      --bg: #f6f8fb;
+      /* Light Theme (Minimalist Porcelain + Electric Indigo + Emerald/Coral) */
+      --bg: #f8fafc;
       --card-bg: #ffffff;
-      --card-sub: #f9fafb;
-      --border: #e5e7eb;
-      --border-sub: #d1d5db;
-      --text: #111827;
-      --text-muted: #6b7280;
-      --primary: #2563eb;
-      --primary-hover: #1d4ed8;
-      --green: #089981;
-      --green-bg: #ecfdf5;
-      --red: #f23645;
-      --red-bg: #fef2f2;
+      --card-sub: #f1f5f9;
+      --border: #e2e8f0;
+      --border-sub: #cbd5e1;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #4f46e5;
+      --primary-hover: #4338ca;
+      --primary-grad: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+      --primary-soft: #eef2ff;
+      --green: #059669;
+      --green-bg: #d1fae5;
+      --red: #e11d48;
+      --red-bg: #ffe4e6;
       --amber: #d97706;
-      --amber-bg: #fffbeb;
-      --chip-bg: #f3f4f6;
-      --chip-hover: #e5e7eb;
-      --chip-text: #374151;
-      --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-      --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+      --amber-bg: #fef3c7;
+      --chip-bg: #f1f5f9;
+      --chip-hover: #e0e7ff;
+      --chip-text: #334155;
+      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
+      --shadow-md: 0 10px 25px -5px rgba(15, 23, 42, 0.07), 0 4px 10px -4px rgba(15, 23, 42, 0.04);
     }
 
     [data-theme="dark"] {
-      /* Dark Theme (Professional Dark TradingView Terminal) */
-      --bg: #090d16;
+      /* Dark Theme (Obsidian Slate + Luminous Indigo + Mint/Rose) */
+      --bg: #0b0f19;
       --card-bg: #111827;
-      --card-sub: #0f172a;
-      --border: #1f2937;
-      --border-sub: #374151;
-      --text: #f9fafb;
-      --text-muted: #9ca3af;
-      --primary: #3b82f6;
-      --primary-hover: #2563eb;
+      --card-sub: #172033;
+      --border: #1e293b;
+      --border-sub: #334155;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #6366f1;
+      --primary-hover: #818cf8;
+      --primary-grad: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+      --primary-soft: rgba(99, 102, 241, 0.14);
       --green: #10b981;
-      --green-bg: rgba(16, 185, 129, 0.12);
-      --red: #ef4444;
-      --red-bg: rgba(239, 68, 68, 0.12);
-      --amber: #f59e0b;
-      --amber-bg: rgba(245, 158, 11, 0.12);
-      --chip-bg: #1f2937;
-      --chip-hover: #374151;
-      --chip-text: #d1d5db;
-      --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
-      --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.4);
+      --green-bg: rgba(16, 185, 129, 0.16);
+      --red: #fb7185;
+      --red-bg: rgba(251, 113, 133, 0.16);
+      --amber: #fbbf24;
+      --amber-bg: rgba(251, 191, 36, 0.14);
+      --chip-bg: #172033;
+      --chip-hover: rgba(99, 102, 241, 0.22);
+      --chip-text: #e2e8f0;
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
@@ -66,6 +70,7 @@
       top: 0;
       z-index: 50;
       background: var(--card-bg);
+      border-top: 2px solid var(--primary);
       border-bottom: 1px solid var(--border);
       height: 52px;
       display: flex;
@@ -157,7 +162,7 @@
     .global-search-form:focus-within {
       background: var(--card-bg);
       border-color: var(--primary);
-      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12), 0 2px 4px rgba(0, 0, 0, 0.05);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15), 0 2px 6px rgba(15, 23, 42, 0.06);
     }
     .search-icon {
       color: var(--text-muted);
@@ -178,19 +183,19 @@
       font-weight: 400;
     }
     .global-search-btn {
-      background: var(--primary);
+      background: var(--primary-grad);
       color: #ffffff;
       border: none;
-      border-radius: 6px;
+      border-radius: 7px;
       padding: 0.55rem 1.35rem;
       font-size: 0.86rem;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
-      transition: background 0.15s, transform 0.1s;
+      transition: opacity 0.15s, transform 0.1s;
     }
     .global-search-btn:hover {
-      background: var(--primary-hover);
+      opacity: 0.92;
     }
     .global-search-btn:active {
       transform: scale(0.98);
@@ -253,8 +258,8 @@
     .chart-card {
       background: var(--card-bg);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 1rem 1.25rem;
+      border-radius: 12px;
+      padding: 1.1rem 1.35rem;
       box-shadow: var(--shadow-sm);
     }
 
@@ -269,13 +274,14 @@
     }
     .symbol-title-group { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; min-width: 0; }
     .symbol-badge {
-      background: var(--primary);
+      background: var(--primary-grad);
       color: #fff;
       font-weight: 800;
       font-size: 0.85rem;
-      padding: 0.2rem 0.55rem;
-      border-radius: 5px;
+      padding: 0.24rem 0.62rem;
+      border-radius: 6px;
       font-family: monospace;
+      letter-spacing: 0.02em;
     }
     .symbol-name { font-size: 1.2rem; font-weight: 800; color: var(--text); letter-spacing: -0.01em; word-break: break-word; }
     .symbol-exchange { font-size: 0.8rem; color: var(--text-muted); }
@@ -311,9 +317,9 @@
       transition: all 0.15s;
     }
     .view-toggle-btn.active {
-      background: var(--primary);
+      background: var(--primary-grad);
       color: #ffffff;
-      border-color: var(--primary);
+      border-color: transparent;
     }
 
     /* Expansive Chart Mount */
@@ -615,8 +621,8 @@
     .hub-card {
       background: var(--card-bg);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 1.25rem;
+      border-radius: 12px;
+      padding: 1.35rem;
       box-shadow: var(--shadow-sm);
     }
     .hub-card-title {
@@ -1599,10 +1605,10 @@
       container.innerHTML = '';
 
       const isLight = currentTheme === 'light';
-      const bgColor = isLight ? '#ffffff' : '#0c1322';
-      const textColor = isLight ? '#374151' : '#9ca3af';
-      const gridColor = isLight ? '#f3f4f6' : '#1e293b';
-      const borderColor = isLight ? '#e5e7eb' : '#374151';
+      const bgColor = isLight ? '#ffffff' : '#111827';
+      const textColor = isLight ? '#475569' : '#94a3b8';
+      const gridColor = isLight ? '#f1f5f9' : '#1e293b';
+      const borderColor = isLight ? '#e2e8f0' : '#334155';
 
       tvChart = LightweightCharts.createChart(container, {
         layout: {
@@ -1619,11 +1625,11 @@
       });
 
       tvCandleSeries = tvChart.addCandlestickSeries({
-        upColor: '#089981',
-        downColor: '#f23645',
+        upColor: '#059669',
+        downColor: '#e11d48',
         borderVisible: false,
-        wickUpColor: '#089981',
-        wickDownColor: '#f23645'
+        wickUpColor: '#059669',
+        wickDownColor: '#e11d48'
       });
 
       const formattedCandles = candles.map(c => ({
@@ -1644,7 +1650,7 @@
       const volumeData = candles.map(c => ({
         time: c.time,
         value: c.volume,
-        color: c.close >= c.open ? 'rgba(8, 153, 129, 0.35)' : 'rgba(242, 54, 69, 0.35)'
+        color: c.close >= c.open ? 'rgba(5, 150, 105, 0.30)' : 'rgba(225, 29, 72, 0.30)'
       }));
       tvVolumeSeries.setData(volumeData);
 
@@ -1999,11 +2005,11 @@
             const idx = (r * 32 + c) * 4;
             const val = mat[r][c] > 0.5 ? 255 : 0;
             if (r < 15 && val > 0) {
-              imgData.data[idx] = 255; imgData.data[idx+1] = 255; imgData.data[idx+2] = 255; imgData.data[idx+3] = 255;
+              imgData.data[idx] = 248; imgData.data[idx+1] = 250; imgData.data[idx+2] = 252; imgData.data[idx+3] = 255;
             } else if (r >= 17 && val > 0) {
-              imgData.data[idx] = 37; imgData.data[idx+1] = 99; imgData.data[idx+2] = 235; imgData.data[idx+3] = 255;
+              imgData.data[idx] = 99; imgData.data[idx+1] = 102; imgData.data[idx+2] = 241; imgData.data[idx+3] = 255;
             } else {
-              imgData.data[idx] = 15; imgData.data[idx+1] = 23; imgData.data[idx+2] = 42; imgData.data[idx+3] = 255;
+              imgData.data[idx] = 11; imgData.data[idx+1] = 15; imgData.data[idx+2] = 25; imgData.data[idx+3] = 255;
             }
           }
         }
