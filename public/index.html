@@ -600,7 +600,7 @@
       .ai-chart-toolbar { flex-wrap: wrap; gap: 0.4rem; }
       #aiChartCanvas { height: var(--ai-chart-h-mobile, 340px); }
       #tradingview_widget_mount { height: var(--tv-chart-h-mobile, 400px); }
-      .m-val-price { font-size: 1.3rem; }
+      .price-hero-num { font-size: 2.25rem; }
       .cfg-row-2 { grid-template-columns: 1fr; }
     }
 
@@ -702,15 +702,71 @@
       border-bottom: 1px solid var(--border);
     }
 
+    /* Google Finance-style Hero Price Block */
+    .price-hero {
+      padding: 0.25rem 0 0.95rem 0;
+      margin-bottom: 0.65rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .price-hero-row {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 0.5rem 0.65rem;
+    }
+    .price-hero-main {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 0.38rem;
+    }
+    .price-hero-num {
+      font-size: 2.75rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1.05;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+    .price-hero-cur {
+      font-size: 0.95rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      letter-spacing: 0.02em;
+    }
+    .price-chg-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.22rem;
+      padding: 0.22rem 0.55rem;
+      border-radius: 7px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      line-height: 1.2;
+      font-variant-numeric: tabular-nums;
+    }
+    .price-chg-pill.pos { background: var(--green-bg); color: var(--green); }
+    .price-chg-pill.neg { background: var(--red-bg); color: var(--red); }
+    .price-chg-pill.flat { background: var(--chip-bg); color: var(--text-muted); }
+    .price-chg-abs {
+      font-size: 0.95rem;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+    .price-chg-abs.pos { color: var(--green); }
+    .price-chg-abs.neg { color: var(--red); }
+    .price-chg-abs.flat { color: var(--text-muted); }
+    .price-hero-meta {
+      margin-top: 0.35rem;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
     /* Key Market Metrics Rows */
     .metrics-table { display: flex; flex-direction: column; }
     .m-row { display: flex; justify-content: space-between; padding: 0.45rem 0; border-bottom: 1px solid var(--border); font-size: 0.86rem; }
     .m-row:last-child { border-bottom: none; }
     .m-lbl { color: var(--text-muted); }
     .m-val { font-weight: 600; color: var(--text); }
-    .m-row-price { align-items: center; padding: 0.55rem 0; }
-    .m-row-price .m-lbl { font-weight: 600; }
-    .m-val-price { font-size: 1.55rem; font-weight: 800; letter-spacing: -0.02em; color: var(--text); line-height: 1.1; }
 
     /* 32x32 DQN AI Vision Tensor Section */
     .tensor-wrapper {
@@ -1720,6 +1776,45 @@
       const defTf = String(userConfig.defaultTimeframe || '32');
       const isCandleActive = activeChartTab === 'candlestick';
 
+      // Compute daily price change from the latest two candles (Google Finance style)
+      const isIndex = typeof data.ticker === 'string' && data.ticker.startsWith('^');
+      const curCode = isIndex ? 'PTS' : (curr === '₹' ? 'INR' : 'USD');
+      const formattedPrice = Number(data.latest_close).toLocaleString(curr === '₹' ? 'en-IN' : 'en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+      let dayChgAbs = 0;
+      let dayChgPct = 0;
+      let lastDateStr = '';
+      if (currentCandles.length >= 2) {
+        const lastC = currentCandles[currentCandles.length - 1];
+        const prevC = currentCandles[currentCandles.length - 2];
+        dayChgAbs = Number(lastC.close) - Number(prevC.close);
+        dayChgPct = prevC.close ? (dayChgAbs / Number(prevC.close)) * 100 : 0;
+        lastDateStr = lastC.time || '';
+      } else if (currentCandles.length === 1) {
+        lastDateStr = currentCandles[0].time || '';
+      }
+      const chgDir = dayChgAbs > 0.0001 ? 'pos' : (dayChgAbs < -0.0001 ? 'neg' : 'flat');
+      const chgArrow = chgDir === 'pos' ? '↑' : (chgDir === 'neg' ? '↓' : '→');
+      const chgSign = dayChgAbs > 0 ? '+' : (dayChgAbs < 0 ? '−' : '');
+      const chgAbsText = `${chgSign}${Math.abs(dayChgAbs).toFixed(2)} today`;
+      const chgPctText = `${chgArrow} ${Math.abs(dayChgPct).toFixed(2)}%`;
+
+      const priceHeroHtml = `
+        <div class="price-hero">
+          <div class="price-hero-row">
+            <span class="price-hero-main">
+              <span class="price-hero-num">${formattedPrice}</span>
+              <span class="price-hero-cur">${curCode}</span>
+            </span>
+            <span class="price-chg-pill ${chgDir}">${chgPctText}</span>
+            <span class="price-chg-abs ${chgDir}">${chgAbsText}</span>
+          </div>
+          <div class="price-hero-meta">${lastDateStr ? `As of ${escapeHtml(lastDateStr)} &bull; ` : ''}Latest close &bull; Educational estimate only</div>
+        </div>
+      `;
+
       area.innerHTML = `
         <!-- TOP HERO: AI PREDICTION & REASONING HUB -->
         <div class="ai-hub-grid">
@@ -1819,8 +1914,9 @@
               <span data-editable="metricsTitle">${escapeHtml(getLabel('metricsTitle'))}</span>
             </div>
 
+            ${priceHeroHtml}
+
             <div class="metrics-table">
-              <div class="m-row m-row-price"><span class="m-lbl">Current Price</span><span class="m-val m-val-price">${curr}${data.latest_close.toLocaleString()}</span></div>
               <div class="m-row"><span class="m-lbl">32-Day Range</span><span class="m-val">${curr}${data.price_range_32d[0]} &ndash; ${curr}${data.price_range_32d[1]}</span></div>
               <div class="m-row"><span class="m-lbl">52-Week High / Low</span><span class="m-val">${curr}${data.pred_365d.high_52w} &ndash; ${curr}${data.pred_365d.low_52w}</span></div>
               <div class="m-row"><span class="m-lbl">50-Day / 200-Day SMA</span><span class="m-val">${curr}${data.pred_365d.sma50} / ${curr}${data.pred_365d.sma200}</span></div>
