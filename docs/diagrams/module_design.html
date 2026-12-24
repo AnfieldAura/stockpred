@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=1920, height=1080, initial-scale=1.0">
+  <title>Module Design - Stock Prediction System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background-color: #ffffff;
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .slide-wrapper {
+      width: 1920px;
+      height: 1080px;
+      background: #ffffff;
+      padding: 38px 48px 42px 48px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* TOP HEADER BANNER */
+    .header-banner {
+      background: linear-gradient(135deg, #1b357d 0%, #1e40af 45%, #0f172a 100%);
+      border-radius: 12px;
+      padding: 20px 36px;
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.25), 0 8px 10px -6px rgba(15, 23, 42, 0.15);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .gear-container {
+      width: 56px;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .header-divider {
+      width: 2px;
+      height: 54px;
+      background: rgba(255, 255, 255, 0.35);
+      border-radius: 1px;
+      flex-shrink: 0;
+    }
+
+    .header-text-group {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .header-title {
+      font-family: 'Outfit', 'Inter', sans-serif;
+      font-size: 36px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: #ffffff;
+      text-transform: uppercase;
+      line-height: 1.1;
+    }
+
+    .header-subtitle {
+      font-size: 19px;
+      font-weight: 400;
+      color: #cbd5e1;
+      letter-spacing: 0.01em;
+      line-height: 1.2;
+    }
+
+    /* 2x3 GRID SYSTEM */
+    .modules-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(2, 1fr);
+      gap: 24px 28px;
+      height: 870px;
+      margin-top: 20px;
+    }
+
+    /* MODULE CARD COMMON STYLES */
+    .module-card {
+      border-radius: 14px;
+      border-width: 1.8px;
+      border-style: solid;
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02);
+      position: relative;
+    }
+
+    .card-header-bar {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .badge-number {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      color: #ffffff;
+      font-family: 'Outfit', sans-serif;
+      font-weight: 800;
+      font-size: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.16);
+      flex-shrink: 0;
+    }
+
+    .card-title {
+      font-family: 'Inter', sans-serif;
+      font-size: 24px;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    .card-body {
+      display: flex;
+      align-items: center;
+      flex: 1;
+      gap: 24px;
+    }
+
+    /* LEFT VISUAL COLUMN */
+    .visual-column {
+      width: 175px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      flex-shrink: 0;
+      gap: 12px;
+    }
+
+    .icon-wrapper {
+      width: 110px;
+      height: 110px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .visual-label {
+      font-family: 'Inter', sans-serif;
+      font-size: 15.5px;
+      font-weight: 700;
+      line-height: 1.25;
+      letter-spacing: -0.01em;
+    }
+
+    /* VERTICAL DIVIDER */
+    .card-divider {
+      width: 1.5px;
+      align-self: stretch;
+      opacity: 0.65;
+    }
+
+    /* RIGHT BULLETS COLUMN */
+    .bullets-column {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 16px;
+      padding-left: 4px;
+    }
+
+    .bullet-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      font-size: 17.5px;
+      line-height: 1.46;
+      color: #1e293b;
+      font-weight: 480;
+    }
+
+    .bullet-dot {
+      width: 7.5px;
+      height: 7.5px;
+      border-radius: 50%;
+      margin-top: 8.5px;
+      flex-shrink: 0;
+    }
+
+    /* THEME 1: DATA MANAGEMENT (BLUE) */
+    .theme-blue {
+      background: linear-gradient(180deg, #eff6ff 0%, #ffffff 80%);
+      border-color: #bfdbfe;
+    }
+    .theme-blue .badge-number {
+      background: #1d4ed8;
+    }
+    .theme-blue .card-title {
+      color: #1e3a8a;
+    }
+    .theme-blue .visual-label {
+      color: #1e40af;
+    }
+    .theme-blue .card-divider {
+      background: #bfdbfe;
+    }
+    .theme-blue .bullet-dot {
+      background: #1d4ed8;
+    }
+
+    /* THEME 2: DATA REPRESENTATION (EMERALD / GREEN) */
+    .theme-green {
+      background: linear-gradient(180deg, #ecfdf5 0%, #ffffff 80%);
+      border-color: #a7f3d0;
+    }
+    .theme-green .badge-number {
+      background: #059669;
+    }
+    .theme-green .card-title {
+      color: #065f46;
+    }
+    .theme-green .visual-label {
+      color: #047857;
+    }
+    .theme-green .card-divider {
+      background: #a7f3d0;
+    }
+    .theme-green .bullet-dot {
+      background: #059669;
+    }
+
+    /* THEME 3: DEEP LEARNING (VIOLET / PURPLE) */
+    .theme-purple {
+      background: linear-gradient(180deg, #f5f3ff 0%, #ffffff 80%);
+      border-color: #ddd6fe;
+    }
+    .theme-purple .badge-number {
+      background: #7c3aed;
+    }
+    .theme-purple .card-title {
+      color: #5b21b6;
+    }
+    .theme-purple .visual-label {
+      color: #6d28d9;
+    }
+    .theme-purple .card-divider {
+      background: #ddd6fe;
+    }
+    .theme-purple .bullet-dot {
+      background: #7c3aed;
+    }
+
+    /* THEME 4: TRADING STRATEGY (ORANGE / AMBER) */
+    .theme-orange {
+      background: linear-gradient(180deg, #fff7ed 0%, #ffffff 80%);
+      border-color: #fed7aa;
+    }
+    .theme-orange .badge-number {
+      background: #ea580c;
+    }
+    .theme-orange .card-title {
+      color: #9a3412;
+    }
+    .theme-orange .visual-label {
+      color: #c2410c;
+    }
+    .theme-orange .card-divider {
+      background: #fed7aa;
+    }
+    .theme-orange .bullet-dot {
+      background: #ea580c;
+    }
+
+    /* THEME 5: TRAINING & BACKTESTING (CYAN / OCEAN) */
+    .theme-cyan {
+      background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 80%);
+      border-color: #bae6fd;
+    }
+    .theme-cyan .badge-number {
+      background: #0284c7;
+    }
+    .theme-cyan .card-title {
+      color: #0369a1;
+    }
+    .theme-cyan .visual-label {
+      color: #0284c7;
+    }
+    .theme-cyan .card-divider {
+      background: #bae6fd;
+    }
+    .theme-cyan .bullet-dot {
+      background: #0284c7;
+    }
+
+    /* THEME 6: USER INTERFACE (ROSE / PINK) */
+    .theme-pink {
+      background: linear-gradient(180deg, #fdf2f8 0%, #ffffff 80%);
+      border-color: #fbcfe8;
+    }
+    .theme-pink .badge-number {
+      background: #db2777;
+    }
+    .theme-pink .card-title {
+      color: #9d174d;
+    }
+    .theme-pink .visual-label {
+      color: #be185d;
+    }
+    .theme-pink .card-divider {
+      background: #fbcfe8;
+    }
+    .theme-pink .bullet-dot {
+      background: #db2777;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="slide-wrapper">
+
+    <!-- TOP BANNER -->
+    <header class="header-banner">
+      <div class="gear-container">
+        <!-- Modern Cog Icon -->
+        <svg width="50" height="50" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+        </svg>
+      </div>
+      <div class="header-divider"></div>
+      <div class="header-text-group">
+        <h1 class="header-title">MODULE DESIGN</h1>
+        <p class="header-subtitle">Modular Design for an Efficient, Scalable and Accurate Trading System</p>
+      </div>
+    </header>
+
+    <!-- MODULE CARDS GRID -->
+    <main class="modules-grid">
+
+      <!-- MODULE 1: DATA MANAGEMENT -->
+      <section class="module-card theme-blue">
+        <div class="card-header-bar">
+          <div class="badge-number">1</div>
+          <h2 class="card-title">Data Management Module</h2>
+        </div>
+        <div class="card-body">
+          <div class="visual-column">
+            <div class="icon-wrapper">
+              <svg width="108" height="108" viewBox="0 0 100 100" fill="none">
+                <!-- Database Cylinders -->
+                <ellipse cx="44" cy="22" rx="32" ry="11" fill="#93c5fd"/>
+                <path d="M12 22v18c0 6.07 14.33 11 32 11s32-4.93 32-11V22" fill="#3b82f6"/>
+                <ellipse cx="44" cy="22" rx="32" ry="11" fill="#bfdbfe"/>
+                
+                <path d="M12 40v18c0 6.07 14.33 11 32 11s32-4.93 32-11V40" fill="#2563eb"/>
+                <ellipse cx="44" cy="40" rx="32" ry="11" fill="#60a5fa"/>
+
+                <path d="M12 58v18c0 6.07 14.33 11 32 11s32-4.93 32-11V58" fill="#1d4ed8"/>
+                <ellipse cx="44" cy="58" rx="32" ry="11" fill="#3b82f6"/>
+
+                <!-- Cloud Download Badge -->
+                <g transform="translate(46, 48)">
+                  <circle cx="25" cy="25" r="24" fill="#ffffff" filter="drop-shadow(0 4px 6px rgba(0,0,0,0.18))"/>
+                  <path d="M35 22a6 6 0 0 0-11.6-1.8A4.5 4.5 0 0 0 16 24.5a4.5 4.5 0 0 0 4.5 4.5h14.5a4.5 4.5 0 0 0 0-9c-.48 0-.96.1-1.4.3A6 6 0 0 0 35 22Z" fill="#38bdf8"/>
+                  <path d="M25 24v10M21.5 30.5 25 34l3.5-3.5" stroke="#0284c7" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                </g>
+              </svg>
+            </div>
+            <div class="visual-label">Yahoo Finance API</div>
+          </div>
+          <div class="card-divider"></div>
+          <div class="bullets-column">
+            <div class="bullet-item">
+              <span class="bullet-dot"></span>
+              <span>Fetches daily OHLCV data from Yahoo Finance with local caching.</span>
+            </div>
+            <div class="bullet-item">
+              <span class="bullet-dot"></span>
+              <span>Removes illiquid stocks (&gt;25% zero volume or &gt;10% missing records).</span>
+            </div>
+            <div class="bullet-item">
+              <span class="bullet-dot"></span>
+              <span>Cleans and normalizes the data for consistency.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- MODULE 2: DATA REPRESENTATION -->
+      <section class="module-card theme-green">
+        <div class="card-header-bar">
+          <div class="badge-number">2</div>
+          <h2 class="card-title">Data Representation Module</h2>
+        </div>
+        <div class="card-body">
+          <div class="visual-column">
+            <div class="icon-wrapper">
+              <svg width="108" height="108" viewBox="0 0 100 100" fill="none">
+                <!-- Outer Tensor Frame -->
+                <rect x="8" y="8" width="84" height="84" rx="10" fill="#f8fafc" stroke="#10b981" stroke-width="2.8"/>
+                <!-- Heatmap grid 4x4 with rich gradient activations -->
+                <rect x="15" y="15" width="15" height="15" rx="3" fill="#4338ca" opacity="0.85"/>
+                <rect x="33" y="15" width="15" height="15" rx="3" fill="#6366f1" opacity="0.85"/>
+                <rect x="51" y="15" width="15" height="15" rx="3" fill="#8b5cf6" opacity="0.9"/>
+                <rect x="69" y="15" width="15" height="15" rx="3" fill="#d946ef" opacity="0.75"/>
+
+                <rect x="15" y="33" width="15" height="15" rx="3" fill="#0284c7" opacity="0.85"/>
+                <rect x="33" y="33" width="15" height="15" rx="3" fill="#10b981"/>
+                <rect x="51" y="33" width="15" height="15" rx="3" fill="#f59e0b"/>
+                <rect x="69" y="33" width="15" height="15" rx="3" fill="#a855f7" opacity="0.8"/>
+
+                <rect x="15" y="51" width="15" height="15" rx="3" fill="#2563eb" opacity="0.9"/>
+                <rect x="33" y="51" width="15" height="15" rx="3" fill="#eab308"/>
+                <rect x="51" y="51" width="15" height="15" rx="3" fill="#ef4444"/>
+                <rect x="69" y="51" width="15" height="15" rx="3" fill="#6366f1" opacity="0.85"/>
+
+                <rect x="15" y="69" width="15" height="15" rx="3" fill="#0369a1" opacity="0.8"/>
+                <rect x="33" y="69" width="15" height="15" rx="3" fill="#059669" opacity="0.9"/>
+                <rect x="51" y="69" width="15" height="15" rx="3" fill="#10b981"/>
+                <rect x="69" y="69" width="15" height="15" rx="3" fill="#3b82f6" opacity="0.8"/>
+              </svg>
+            </div>
+            <div class="visual-label">(1, 32, 32) Tensor</div>
+          </div>
+          <div class="card-divider"></div>
+          <div class="bullets-column">
+            <div class="bullet-item">
+              <span class="bullet-dot"></span>
+              <span>Converts 32-day price and volume data into (1, 32, 32) binary tensors.</span>
+            </div>
+            <div class="bullet-item">
+              <span class="bullet-dot"></span>
+              <span>Uses normalized price and volume regions with a zero-value barrier.</span>
+            </div>
+            <div class="bullet-item">
+              <span class="bullet-dot"></span>
+              <span>Generated in memory using NumPy (no disk I/O).</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- MODULE 3: DEEP LEARNING -->
+      <section class="module-card theme-purple">
+        <div class="card-header-bar">
+          <div class="badge-number">3</div>
+          <h2 class="card-title">Deep Learning Module</h2>
+        </div>
+        <div class="card-body">
+          <div class="visual-column">
+            <div class="icon-wrapper">
+              <svg width="108" height="108" viewBox="0 0 100 100" fill="none">
+                <!-- Network Synapses -->
+                <line x1="18" y1="28" x2="50" y2="18" stroke="#c4b5fd" stroke-width="1.8"/>
+                <line x1="18" y1="28" x2="50" y2="39" stroke="#c4b5fd" stroke-width="1.8"/>
+                <line x1="18" y1="28" x2="50" y2="61" stroke="#c4b5fd" stroke-width="1.8"/>
+
+                <line x1="18" y1="50" x2="50" y2="18" stroke="#c4b5fd" stroke-width="1.8"/>
+                <line x1="18" y1="50" x2="50" y2="39" stroke="#c4b5fd" stroke-width="1.8"/>
+                <line x1="18" y1="50" x2="50" y2="61" stroke="#c4b5fd" stroke-width="1.8"/>
+                <line x1="18" y1="50" x2="50" y2="82" stroke="#c4b5fd" stroke-width="1.8"/>
+
+                <line x1="18" y1="72" x2="50" y2="39" stroke="#c4b5fd" stroke-width="1.8"/>
+                <line x1="18" y1="72" x2="50" y2="61" stroke="#c4b5fd" stroke-width="1.8"/>
+                <line x1="18" y1="72" x2="50" y2="82" stroke="#c4b5fd" stroke-width="1.8"/>
+
+                <line x1="50" y1="18" x2="82" y2="30" stroke="#a78bfa" stroke-width="1.8"/>
+                <line x1="50" y1="18" x2="82" y2="50" stroke="#a78bfa" stroke-width="1.8"/>
+                <line x1="50" y1="39" x2="82" y2="30" stroke="#a78bfa" stroke-width="1.8"/>
+                <line x1="50" y1="39" x2="82" y2="50" stroke="#a78bfa" stroke-width="1.8"/>
+                <line x1="50" y1="39" x2="82" y2="70" stroke="#a78bfa" stroke-width="1.8"/>
+                <line x1="50" y1="61" x2="82" y2="30" stroke="#a78bfa" stroke-width="1.8"/>
+                <line x1="50" y1="61" x2="82" y2="50" stroke="#a78bfa" stroke-width="1.8"/>
+                <line x1="50" y1="61" x2="82" y2="70" stroke="#a78bfa" stroke-width="1.8"/>
+                <line x1="50" y1="82" x2="82" y2="70" stroke="#a78bfa" stroke-width="1.8"/>
+
+                <!-- Layer 1 Nodes (Input) -->
+                <circle cx="18" cy="28" r="7.5" fill="#8b5cf6"/>
+                <circle cx="18" cy="50" r="7.5" fill="#8b5cf6"/>
+                <circle cx="18" cy="72" r="7.5" fill="#8b5cf6"/>
+
+                <!-- Layer 2 Nodes (Hidden) -->
+                <circle cx="50" cy="18" r="7.5" fill="#7c3aed"/>
+                <circle cx="50" cy="39" r="7.5" fill="#7c3aed"/>
+                <circle cx="50" cy="61" r="7.5" fill="#7c3aed"/>
+                <circle cx="50" cy="82" r="7.5" fill="#7c3aed"/>
+
+                <!-- Layer 3 Nodes (Output DQN) -->
+                <circle cx="82" cy="30" r="8.5" fill="#6d28d9"/>
+                <circle cx="82" cy="50" r="8.5" fill="#6d28d9"/>
+                <circle cx="82" cy="70" r="8.5" fill="#6d28d9"/>
+              </svg>
+            </div>
+            <div class="visual-label">6-Layer CNN<br>+ DQN</div>
+          </div>
+          <div class="card-divider"></div>
+          <div class="bullets-column">
+            <div class="bullet-item">
+              <span class="bullet-dot"></span>
+              <span>6-layer CNN (4 Conv + 2 FC) extracts spatial patterns.</span>
+            </div>
+            <div class="bullet-item">
+              <span class="bullet-dot"></span>
+              <span>DQN outputs Long / Neutral / Short Q-values.</span>
+            </div>
+            <div class="bullet-item">
+              <span class="bullet-dot"></span>
+              <span>Experience Replay buffer (1,000) and Online + Target networks for stable learning.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- MODULE 4: TRADING STRATEGY -->
+      <section class="module-card theme-orange">
+        <div class="card-header-bar">
+          <div class="badge-number">4</div>
+          <h2 class="card-title">Trading Strategy Module</h2>
+        </div>
+        <div class="card-body">
+          <div class="visual-column">
+            <div class="icon-wrapper">
+              <svg width="108" height="108" viewBox="0 0 100 100" fill="none">
+                <!-- Ground Axis -->
+                <line x1="10" y1="84" x2="90" y2="84" stroke="#cbd5e1" stroke-width="2.8" stroke-linecap="round"/>
+                
+                <!-- Bars -->
+                <rect x="16" y="56" width="12" height="28" rx="3" fill="#10b981"/>
+                <rect x="32" y="40" width="12" height="44" rx="3" fill="#10b981"/>
+                <rect x="48" y="48" width="12" height="36" rx="3" fill="#f87171"/>
+                <rect x="64" y="24" width="12" height="60" rx="3" fill="#059669"/>
+                
+                <!-- Green Ascending Trend Arrow -->
+                <path d="M14 50L38 32L54 40L82 14" stroke="#10b981" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M68 14H82V28" stroke="#10b981" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+                <!-- Red Profit/Loss Arrow -->
+                <path d="M54 62L64 72L76 60" stroke="#ef4444" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M76 69V60H67" stroke="#ef4444" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <div class="visual-label">Trading Decisions<br>&amp; Portfolio Construction</div>
+          </div>
+          <div class="card-divider"></div>
+          <div class="bullets-column">
+            <div class="bullet-item">
+              <span class="bullet-dot"></span>
+              <span>&epsilon;-greedy policy for exploration and exploitation.</span>
+            </div>
+            <div class="bullet-item">
+              <span class="bullet-dot"></span>
+              <span>Turnover penalty to reduce excessive trading.</span>
+            </div>
+            <div class="bullet-item">
+              <span class="bullet-dot"></span>
+              <span>Builds Market-Neutral and Top/Bottom K% portfolios.</span>
+            </div>
+            <div class="bullet-item">
+              <span class="bullet-dot"></span>
+              <span>Simulates transaction costs (0.1% &ndash; 0.2%).</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- MODULE 5: TRAINING & BACKTESTING -->
+      <section class="module-card theme-cyan">
+        <div class="card-header-bar">
+          <div class="badge-number">5</div>
+          <h2 class="card-title">Training &amp; Backtesting Module</h2>
+        </div>
+        <div class="card-body">
+          <div class="visual-column">
+            <div class="icon-wrapper">
+              <svg width="108" height="108" viewBox="0 0 100 100" fill="none">
+                <!-- Monitor Screen -->
+                <rect x="12" y="14" width="60" height="46" rx="7" fill="#0284c7" stroke="#0369a1" stroke-width="2.8"/>
+                <rect x="17" y="19" width="50" height="36" rx="3.5" fill="#0f172a"/>
+                <!-- Code Tags in Screen -->
+                <path d="M28 32L21 37L28 42M40 32L47 37L40 42" stroke="#38bdf8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                <!-- Monitor Stand -->
+                <path d="M37 60V68H47V60" fill="#0284c7"/>
+                <rect x="28" y="68" width="28" height="4.5" rx="2.2" fill="#0369a1"/>
+
+                <!-- Performance Chart Badge -->
+                <circle cx="70" cy="60" r="22" fill="#ffffff" filter="drop-shadow(0 4px 8px rgba(0,0,0,0.18))"/>
+                <circle cx="70" cy="60" r="19" fill="#e0f2fe"/>
+                <path d="M58 65L65 57L71 62L81 52" stroke="#0284c7" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M74 52H81V59" stroke="#0284c7" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <div class="visual-label">Training + Testing</div>
+          </div>
+          <div class="card-divider"></div>
+          <div class="bullets-column">
+            <div class="bullet-item">
+              <span class="bullet-dot"></span>
+              <span>Handles multi-step training loops and data sampling.</span>
+            </div>
+            <div class="bullet-item">
+              <span class="bullet-dot"></span>
+              <span>Tracks loss, updates model checkpoints.</span>
+            </div>
+            <div class="bullet-item">
+              <span class="bullet-dot"></span>
+              <span>Backtests on unseen data with transaction costs.</span>
+            </div>
+            <div class="bullet-item">
+              <span class="bullet-dot"></span>
+              <span>Generates trading signals and portfolio performance.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- MODULE 6: USER INTERFACE -->
+      <section class="module-card theme-pink">
+        <div class="card-header-bar">
+          <div class="badge-number">6</div>
+          <h2 class="card-title">User Interface Module</h2>
+        </div>
+        <div class="card-body">
+          <div class="visual-column">
+            <div class="icon-wrapper">
+              <svg width="108" height="108" viewBox="0 0 100 100" fill="none">
+                <!-- Laptop Device -->
+                <rect x="10" y="22" width="58" height="40" rx="4" fill="#1e293b" stroke="#db2777" stroke-width="2.4"/>
+                <rect x="14" y="26" width="50" height="32" rx="2" fill="#0f172a"/>
+                
+                <!-- Candlestick chart on laptop -->
+                <line x1="23" y1="32" x2="23" y2="48" stroke="#10b981" stroke-width="1.5"/>
+                <rect x="21" y="35" width="4.5" height="8" fill="#10b981" rx="1"/>
+
+                <line x1="34" y1="30" x2="34" y2="50" stroke="#ef4444" stroke-width="1.5"/>
+                <rect x="32" y="34" width="4.5" height="9" fill="#ef4444" rx="1"/>
+
+                <line x1="45" y1="29" x2="45" y2="46" stroke="#10b981" stroke-width="1.5"/>
+                <rect x="43" y="32" width="4.5" height="7" fill="#10b981" rx="1"/>
+
+                <line x1="56" y1="34" x2="56" y2="50" stroke="#10b981" stroke-width="1.5"/>
+                <rect x="54" y="37" width="4.5" height="8" fill="#10b981" rx="1"/>
+
+                <!-- Laptop Base -->
+                <path d="M4 62H74L69 66H9L4 62Z" fill="#94a3b8"/>
+
+                <!-- Mobile Smartphone Overlay -->
+                <rect x="62" y="34" width="28" height="46" rx="5.5" fill="#ffffff" stroke="#db2777" stroke-width="2.4" filter="drop-shadow(0 4px 8px rgba(0,0,0,0.22))"/>
+                <rect x="65" y="38" width="22" height="35" rx="3" fill="#fdf2f8"/>
+                <!-- Mini trend on mobile -->
+                <path d="M68 64L72 57L76 61L83 51" stroke="#db2777" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="76" cy="77" r="1.6" fill="#cbd5e1"/>
+              </svg>
+            </div>
+            <div class="visual-label">React + TypeScript</div>
+          </div>
+          <div class="card-divider"></div>
+          <div class="bullets-column">
+            <div class="bullet-item">
+              <span class="bullet-dot"></span>
+              <span>Interactive dashboard with real-time charts and portfolio tracking.</span>
+            </div>
+            <div class="bullet-item">
+              <span class="bullet-dot"></span>
+              <span>Lets users search stocks, view recommendations and analyse performance.</span>
+            </div>
+            <div class="bullet-item">
+              <span class="bullet-dot"></span>
+              <span>Provides a clean, responsive and user-friendly experience.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+  </div>
+
+</body>
+</html>

@@ -1,0 +1,1976 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TradingView Candlestick Chart &amp; DQN AI Stock Predictor</title>
+  <!-- TradingView Official Charting Library -->
+  <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
+  <!-- TradingView Lightweight Charts Library for AI Model Overlay -->
+  <script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
+  <style>
+    :root {
+      /* Light Theme (Clean, Spacious, Zerodha Kite / TradingView Style) */
+      --bg: #f6f8fb;
+      --card-bg: #ffffff;
+      --card-sub: #f9fafb;
+      --border: #e5e7eb;
+      --border-sub: #d1d5db;
+      --text: #111827;
+      --text-muted: #6b7280;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --green: #089981;
+      --green-bg: #ecfdf5;
+      --red: #f23645;
+      --red-bg: #fef2f2;
+      --amber: #d97706;
+      --amber-bg: #fffbeb;
+      --chip-bg: #f3f4f6;
+      --chip-hover: #e5e7eb;
+      --chip-text: #374151;
+      --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+      --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+    }
+
+    [data-theme="dark"] {
+      /* Dark Theme (Professional Dark TradingView Terminal) */
+      --bg: #090d16;
+      --card-bg: #111827;
+      --card-sub: #0f172a;
+      --border: #1f2937;
+      --border-sub: #374151;
+      --text: #f9fafb;
+      --text-muted: #9ca3af;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --green: #10b981;
+      --green-bg: rgba(16, 185, 129, 0.12);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.12);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.12);
+      --chip-bg: #1f2937;
+      --chip-hover: #374151;
+      --chip-text: #d1d5db;
+      --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+      --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.4);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+    body { background-color: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; transition: background-color 0.2s, color 0.2s; }
+
+    /* Top Sticky Header (Sleek Kite / TradingView Nav Bar) */
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: var(--card-bg);
+      border-bottom: 1px solid var(--border);
+      height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 1.25rem;
+      box-shadow: var(--shadow-sm);
+    }
+    .brand { display: flex; align-items: center; gap: 0.45rem; font-weight: 800; font-size: 1.05rem; letter-spacing: -0.02em; color: var(--text); user-select: none; white-space: nowrap; }
+    
+    /* Continuous Right-to-Left Live Market Ticker Tape */
+    .ticker-scroll-viewport {
+      flex: 1;
+      overflow: hidden;
+      position: relative;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      margin: 0 1.25rem;
+      mask-image: linear-gradient(to right, transparent, black 25px, black calc(100% - 25px), transparent);
+      -webkit-mask-image: linear-gradient(to right, transparent, black 25px, black calc(100% - 25px), transparent);
+    }
+    .ticker-track {
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+      width: max-content;
+      animation: tickerMarquee 55s linear infinite;
+      user-select: none;
+    }
+    .ticker-scroll-viewport:hover .ticker-track {
+      animation-play-state: paused;
+    }
+    @keyframes tickerMarquee {
+      0% {
+        transform: translateX(0);
+      }
+      100% {
+        transform: translateX(-50%);
+      }
+    }
+    .t-item {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.2rem 0.55rem;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.15s;
+      white-space: nowrap;
+      font-size: 0.82rem;
+      border: 1px solid transparent;
+    }
+    .t-item:hover {
+      background: var(--chip-bg);
+      border-color: var(--border);
+      transform: translateY(-1px);
+    }
+    .t-sym { font-weight: 700; color: var(--text); }
+    .t-price { font-weight: 600; color: var(--text); }
+    .t-chg.neg { color: var(--red); font-weight: 600; }
+    .t-chg.pos { color: var(--green); font-weight: 600; }
+
+    .header-right { display: flex; align-items: center; gap: 0.75rem; white-space: nowrap; }
+
+    /* Dedicated Search Bar Section (Above Trending Strip, Matching User's Clean Screenshot) */
+    .search-bar-section {
+      background: var(--card-bg);
+      border-bottom: 1px solid var(--border);
+      padding: 0.85rem 1.25rem;
+      display: flex;
+      justify-content: center;
+    }
+    .search-bar-inner {
+      max-width: 1440px;
+      width: 100%;
+    }
+    .global-search-form {
+      display: flex;
+      align-items: center;
+      background: var(--card-sub);
+      border: 1px solid var(--border-sub);
+      border-radius: 8px;
+      padding: 0.35rem 0.6rem 0.35rem 1rem;
+      gap: 0.75rem;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+    .global-search-form:focus-within {
+      background: var(--card-bg);
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12), 0 2px 4px rgba(0, 0, 0, 0.05);
+    }
+    .search-icon {
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+    .global-search-input {
+      flex: 1;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 0.94rem;
+      font-weight: 500;
+      width: 100%;
+    }
+    .global-search-input::placeholder {
+      color: var(--text-muted);
+      font-weight: 400;
+    }
+    .global-search-btn {
+      background: var(--primary);
+      color: #ffffff;
+      border: none;
+      border-radius: 6px;
+      padding: 0.55rem 1.35rem;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s, transform 0.1s;
+    }
+    .global-search-btn:hover {
+      background: var(--primary-hover);
+    }
+    .global-search-btn:active {
+      transform: scale(0.98);
+    }
+
+    .theme-btn {
+      background: var(--card-sub);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      width: 34px;
+      height: 34px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .theme-btn:hover { background: var(--chip-bg); }
+
+    /* Quick Watchlist Pill Bar (Single sleek horizontal row) */
+    .watchlist-strip {
+      background: var(--card-bg);
+      border-bottom: 1px solid var(--border);
+      padding: 0.45rem 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+    }
+    .watchlist-strip::-webkit-scrollbar { display: none; }
+    .w-label { font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-right: 0.25rem; }
+    .w-pill {
+      background: var(--chip-bg);
+      border: 1px solid var(--border);
+      color: var(--chip-text);
+      border-radius: 20px;
+      padding: 0.22rem 0.65rem;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .w-pill:hover { background: var(--chip-hover); border-color: var(--primary); color: var(--primary); }
+
+    /* Main Workspace Container (Expansive & Breathable) */
+    .main-workspace {
+      max-width: 1440px;
+      width: 96%;
+      margin: 1.25rem auto 2.5rem auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    /* Chart Spotlight Card */
+    .chart-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Chart Sub-Header & Live Meta */
+    .chart-meta-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.85rem;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .symbol-title-group { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; min-width: 0; }
+    .symbol-badge {
+      background: var(--primary);
+      color: #fff;
+      font-weight: 800;
+      font-size: 0.85rem;
+      padding: 0.2rem 0.55rem;
+      border-radius: 5px;
+      font-family: monospace;
+    }
+    .symbol-name { font-size: 1.2rem; font-weight: 800; color: var(--text); letter-spacing: -0.01em; word-break: break-word; }
+    .symbol-exchange { font-size: 0.8rem; color: var(--text-muted); }
+    
+    .ai-signal-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.3rem 0.75rem;
+      border-radius: 20px;
+      font-weight: 700;
+      font-size: 0.82rem;
+      letter-spacing: 0.02em;
+    }
+    .badge-buy { background: var(--green-bg); color: var(--green); border: 1px solid var(--green); }
+    .badge-sell { background: var(--red-bg); color: var(--red); border: 1px solid var(--red); }
+    .badge-hold { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber); }
+
+    /* Chart Tab Switcher (TradingView Pro vs AI Model) */
+    .chart-controls-group { display: flex; align-items: center; gap: 0.5rem; }
+    .view-toggle-btn {
+      padding: 0.35rem 0.75rem;
+      background: var(--card-sub);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      transition: all 0.15s;
+    }
+    .view-toggle-btn.active {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary);
+    }
+
+    /* Expansive Chart Mount */
+    #tradingview_widget_mount {
+      width: 100%;
+      height: var(--tv-chart-h, 560px);
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--card-bg);
+    }
+
+    /* AI Lightweight Chart Mount */
+    .ai-chart-mount {
+      width: 100%;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--card-bg);
+    }
+    .ai-chart-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.45rem 0.85rem;
+      background: var(--card-sub);
+      border-bottom: 1px solid var(--border);
+      font-size: 0.82rem;
+    }
+    .ai-legend { display: flex; gap: 0.6rem; font-family: monospace; font-size: 0.8rem; color: var(--text-muted); }
+    .ai-legend strong { color: var(--text); }
+    .tf-btn {
+      background: var(--chip-bg);
+      border: 1px solid var(--border);
+      color: var(--chip-text);
+      border-radius: 4px;
+      padding: 0.18rem 0.45rem;
+      font-size: 0.74rem;
+      cursor: pointer;
+    }
+    .tf-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    #aiChartCanvas { width: 100%; height: var(--ai-chart-h, 480px); }
+
+    /* Market selector & header utility buttons */
+    .market-select {
+      border: 1px solid var(--border);
+      background: var(--card-bg);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 0.42rem 0.5rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+    }
+    .market-select:focus { border-color: var(--primary); }
+    .icon-action-btn {
+      background: var(--card-sub);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      height: 34px;
+      padding: 0 0.65rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+    .icon-action-btn:hover { background: var(--chip-bg); border-color: var(--primary); }
+    .icon-action-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .w-pill-edit {
+      background: transparent;
+      border: 1px dashed var(--border-sub);
+      color: var(--text-muted);
+      border-radius: 20px;
+      padding: 0.22rem 0.6rem;
+      font-size: 0.74rem;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .w-pill-edit:hover { border-color: var(--primary); color: var(--primary); }
+
+    /* Inline edit mode highlight */
+    body.edit-mode [data-editable] {
+      outline: 1.5px dashed var(--primary);
+      outline-offset: 2px;
+      border-radius: 4px;
+      cursor: text;
+      min-width: 1ch;
+    }
+    .edit-mode-banner {
+      display: none;
+      background: var(--primary);
+      color: #fff;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 0.45rem 1rem;
+      text-align: center;
+      align-items: center;
+      justify-content: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    body.edit-mode .edit-mode-banner { display: flex; }
+    .edit-mode-banner button {
+      background: rgba(255,255,255,0.2);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.45);
+      border-radius: 5px;
+      padding: 0.2rem 0.6rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .edit-mode-banner button:hover { background: rgba(255,255,255,0.32); }
+
+    /* Customize Drawer / Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      z-index: 200;
+      display: none;
+      align-items: center;
+      justify-content: flex-end;
+    }
+    .modal-backdrop.open { display: flex; }
+    .drawer-panel {
+      width: min(520px, 100vw);
+      height: 100%;
+      background: var(--card-bg);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      box-shadow: -8px 0 30px rgba(0,0,0,0.2);
+    }
+    .drawer-header {
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .drawer-header h2 { font-size: 1rem; font-weight: 800; color: var(--text); }
+    .drawer-tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      background: var(--card-sub);
+      overflow-x: auto;
+    }
+    .drawer-tab {
+      flex: 1;
+      padding: 0.65rem 0.5rem;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .drawer-tab.active { color: var(--primary); border-bottom-color: var(--primary); background: var(--card-bg); }
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+    .drawer-section { display: none; flex-direction: column; gap: 0.85rem; }
+    .drawer-section.active { display: flex; }
+    .cfg-field { display: flex; flex-direction: column; gap: 0.3rem; }
+    .cfg-field label { font-size: 0.76rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .cfg-field input, .cfg-field select, .cfg-field textarea {
+      width: 100%;
+      padding: 0.5rem 0.65rem;
+      border: 1px solid var(--border-sub);
+      border-radius: 6px;
+      background: var(--card-sub);
+      color: var(--text);
+      font-size: 0.86rem;
+      outline: none;
+    }
+    .cfg-field input:focus, .cfg-field select:focus, .cfg-field textarea:focus { border-color: var(--primary); background: var(--card-bg); }
+    .cfg-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.65rem; }
+    .cfg-check { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: var(--text); cursor: pointer; }
+    .cfg-check input { width: auto; }
+    .cfg-list-item {
+      background: var(--card-sub);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.65rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+    .cfg-item-grid { display: grid; grid-template-columns: 1fr 1fr auto; gap: 0.45rem; align-items: center; }
+    .cfg-ticker-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem; }
+    .cfg-item-grid input, .cfg-ticker-grid input, .cfg-ticker-grid select {
+      padding: 0.4rem 0.5rem;
+      border: 1px solid var(--border-sub);
+      border-radius: 5px;
+      background: var(--card-bg);
+      color: var(--text);
+      font-size: 0.8rem;
+      min-width: 0;
+    }
+    .btn-sm {
+      padding: 0.38rem 0.65rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--card-bg);
+      color: var(--text);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-sm:hover { border-color: var(--primary); color: var(--primary); }
+    .btn-danger { color: var(--red); border-color: rgba(242,54,69,0.35); background: var(--red-bg); }
+    .btn-danger:hover { border-color: var(--red); color: var(--red); }
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      border: 1px solid var(--primary);
+      padding: 0.55rem 1rem;
+      border-radius: 6px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .drawer-footer {
+      padding: 0.85rem 1.25rem;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 0.5rem;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      background: var(--card-sub);
+    }
+
+    /* Mobile Responsive Polishing */
+    @media (max-width: 640px) {
+      .app-header {
+        height: auto;
+        flex-wrap: wrap;
+        padding: 0.55rem 0.85rem;
+        gap: 0.45rem;
+      }
+      .brand { font-size: 0.95rem; }
+      .header-right { gap: 0.4rem; }
+      .icon-action-btn .btn-lbl { display: none; }
+      .icon-action-btn { padding: 0 0.5rem; }
+      .ticker-scroll-viewport {
+        order: 3;
+        flex: 0 0 100%;
+        width: 100%;
+        height: 34px;
+        margin: 0;
+        border-top: 1px solid var(--border);
+      }
+      .search-bar-section { padding: 0.65rem 0.75rem; }
+      .global-search-form { flex-wrap: wrap; padding: 0.45rem 0.6rem; gap: 0.45rem; }
+      .global-search-input { min-width: 140px; font-size: 0.88rem; }
+      .market-select { padding: 0.45rem 0.4rem; font-size: 0.76rem; }
+      .global-search-btn { padding: 0.48rem 0.95rem; font-size: 0.82rem; }
+      .watchlist-strip { padding: 0.4rem 0.75rem; }
+      .main-workspace { width: 96%; margin: 0.85rem auto 2rem auto; gap: 0.9rem; }
+      .hub-card, .chart-card { padding: 0.95rem; }
+      .symbol-name { font-size: 1.02rem; }
+      .ai-signal-badge { font-size: 0.75rem; padding: 0.25rem 0.6rem; }
+      .chart-controls-group { width: 100%; }
+      .view-toggle-btn { flex: 1; justify-content: center; }
+      .ai-chart-toolbar { flex-wrap: wrap; gap: 0.4rem; }
+      #aiChartCanvas { height: var(--ai-chart-h-mobile, 340px); }
+      #tradingview_widget_mount { height: var(--tv-chart-h-mobile, 400px); }
+      .cfg-row-2 { grid-template-columns: 1fr; }
+    }
+
+    /* AI Intelligence Hub (Spacious 2-Column Grid) */
+    .ai-hub-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 1.25rem;
+    }
+    @media (max-width: 960px) { .ai-hub-grid { grid-template-columns: 1fr; } }
+
+    .hub-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem;
+      box-shadow: var(--shadow-sm);
+    }
+    .hub-card-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      margin-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.6rem;
+    }
+
+    /* Dual Horizon Preview */
+    .horizon-cards-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.85rem;
+      margin-bottom: 1.15rem;
+    }
+    @media (max-width: 580px) { .horizon-cards-row { grid-template-columns: 1fr; } }
+    .h-mini-card {
+      background: var(--card-sub);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.9rem 1rem;
+    }
+    .h-mini-label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 0.3rem; display: flex; justify-content: space-between; }
+    .h-mini-val { font-size: 1.25rem; font-weight: 800; letter-spacing: 0.02em; margin-bottom: 0.25rem; }
+    .h-mini-desc { font-size: 0.8rem; color: var(--text-muted); line-height: 1.35; }
+
+    /* Interactive Timeline Slider */
+    .slider-container {
+      background: var(--card-sub);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.15rem;
+      margin-bottom: 1.15rem;
+    }
+    .slider-header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
+    .slider-hdr-title { font-size: 0.86rem; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 0.35rem; }
+    .slider-badge { background: var(--card-bg); border: 1px solid var(--primary); color: var(--primary); font-weight: 700; font-size: 0.78rem; padding: 0.15rem 0.55rem; border-radius: 5px; }
+    
+    .timeline-range-input {
+      width: 100%;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--border);
+      outline: none;
+      cursor: pointer;
+      accent-color: var(--primary);
+      margin: 0.6rem 0 0.3rem 0;
+    }
+    .slider-markers { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--text-muted); margin-bottom: 0.85rem; }
+    
+    .slider-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.6rem;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.75rem;
+    }
+    @media (max-width: 600px) { .slider-stats-grid { grid-template-columns: 1fr 1fr; } }
+    .stat-box { display: flex; flex-direction: column; }
+    .stat-lbl { font-size: 0.7rem; color: var(--text-muted); }
+    .stat-val { font-size: 0.95rem; font-weight: 700; color: var(--text); margin-top: 0.15rem; }
+
+    /* Layman Reasons List */
+    .reasons-box { display: flex; flex-direction: column; gap: 0.5rem; }
+    .reason-item {
+      font-size: 0.88rem;
+      line-height: 1.5;
+      color: var(--text);
+      background: var(--card-sub);
+      padding: 0.65rem 0.9rem;
+      border-radius: 6px;
+      border-left: 3px solid var(--primary);
+      border-top: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* Key Market Metrics Rows */
+    .metrics-table { display: flex; flex-direction: column; }
+    .m-row { display: flex; justify-content: space-between; padding: 0.45rem 0; border-bottom: 1px solid var(--border); font-size: 0.86rem; }
+    .m-row:last-child { border-bottom: none; }
+    .m-lbl { color: var(--text-muted); }
+    .m-val { font-weight: 600; color: var(--text); }
+
+    /* 32x32 DQN AI Vision Tensor Section */
+    .tensor-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-top: 1.15rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+    }
+    canvas#matrixCanvas {
+      background: #000;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      image-rendering: pixelated;
+      width: 140px;
+      height: 140px;
+    }
+    .tensor-caption { font-size: 0.72rem; color: var(--text-muted); margin-top: 0.4rem; text-align: center; }
+
+    /* Related Stocks Cards */
+    .peers-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+      gap: 0.55rem;
+      margin-top: 0.85rem;
+    }
+    .peer-chip {
+      background: var(--card-sub);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.55rem;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .peer-chip:hover { border-color: var(--primary); transform: translateY(-1px); background: var(--chip-hover); }
+    .peer-title { font-weight: 700; font-size: 0.82rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .peer-code { font-size: 0.72rem; color: var(--primary); font-family: monospace; }
+    .peer-sector-tag { font-size: 0.68rem; color: var(--text-muted); margin-top: 0.15rem; }
+
+    .loading-state { text-align: center; color: var(--text-muted); padding: 3rem 1rem; font-size: 0.95rem; }
+    .error-state { color: var(--red); padding: 1.5rem; text-align: center; font-size: 0.9rem; background: var(--red-bg); border-radius: 8px; }
+  </style>
+</head>
+<body>
+
+  <!-- Inline Text Edit Mode Banner -->
+  <div class="edit-mode-banner" id="editModeBanner">
+    <span>✏️ Edit Mode active — click any dashed label to edit text. Changes auto-save on this device.</span>
+    <button type="button" onclick="toggleEditMode(false)">Done</button>
+  </div>
+
+  <!-- Sleek Top Header Bar with Continuous Right-to-Left Ticker Tape -->
+  <header class="app-header">
+    <div class="brand">
+      <span id="brandIcon" data-editable="brandIcon">📈</span>
+      <span id="brandTitle" data-editable="brandTitle">DQN Trading</span>
+    </div>
+
+    <!-- Continuous Right-to-Left Scrolling Ticker Tape (User Editable, Hover to Pause) -->
+    <div class="ticker-scroll-viewport" id="tickerViewport" title="Live Market Ticker Tape • Hover to pause, click any asset to analyze">
+      <div class="ticker-track" id="tickerTrack"></div>
+    </div>
+
+    <!-- Right Header Controls: Edit Text, Customize, Theme Toggle -->
+    <div class="header-right">
+      <button type="button" class="icon-action-btn" id="editModeBtn" onclick="toggleEditMode()" title="Edit text directly on the page">
+        <span>✏️</span><span class="btn-lbl">Edit</span>
+      </button>
+      <button type="button" class="icon-action-btn" id="customizeBtn" onclick="openCustomizeDrawer()" title="Customize watchlist, ticker tape, defaults &amp; layout">
+        <span>⚙️</span><span class="btn-lbl">Customize</span>
+      </button>
+      <button type="button" class="theme-btn" id="themeBtn" onclick="toggleTheme()" title="Toggle Light / Dark Mode">
+        <span id="themeIcon">☀️</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Dedicated Search Bar (Right Above Trending Watchlist Strip) -->
+  <div class="search-bar-section">
+    <div class="search-bar-inner">
+      <form id="search-form" class="global-search-form">
+        <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input 
+          type="text" 
+          id="ticker-input" 
+          class="global-search-input" 
+          value="NIFTY" 
+          placeholder="Search stock, index, commodity, or company (e.g. Nifty 50, Tata Motors, Reliance, Crude Oil, Nvidia)..." 
+          required 
+          autocomplete="off"
+        />
+        <select id="market-select" class="market-select" title="Exchange market hint">
+          <option value="auto">Auto</option>
+          <option value="in">India</option>
+          <option value="us">US</option>
+        </select>
+        <button type="submit" class="global-search-btn" id="submit-btn">
+          Analyze
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Quick Watchlist Pill Strip (User Editable, horizontally scrollable) -->
+  <div class="watchlist-strip" id="watchlistStrip"></div>
+
+  <!-- Slide-Over Customize Drawer (User Editable Anytime) -->
+  <div class="modal-backdrop" id="customizeBackdrop" onclick="if (event.target === this) closeCustomizeDrawer();">
+    <div class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="customizeTitle">
+      <div class="drawer-header">
+        <h2 id="customizeTitle">⚙️ Customize Dashboard</h2>
+        <button type="button" class="btn-sm" onclick="closeCustomizeDrawer()">✕ Close</button>
+      </div>
+      <div class="drawer-tabs">
+        <button type="button" class="drawer-tab active" onclick="switchDrawerTab('general', this)">General</button>
+        <button type="button" class="drawer-tab" onclick="switchDrawerTab('watchlist', this)">Watchlist</button>
+        <button type="button" class="drawer-tab" onclick="switchDrawerTab('ticker', this)">Ticker Tape</button>
+        <button type="button" class="drawer-tab" onclick="switchDrawerTab('backup', this)">Backup</button>
+      </div>
+      <div class="drawer-body">
+        <!-- General Settings -->
+        <div class="drawer-section active" id="dsec-general">
+          <div class="cfg-row-2">
+            <div class="cfg-field">
+              <label for="cfgBrandIcon">Brand Icon / Emoji</label>
+              <input type="text" id="cfgBrandIcon" maxlength="8">
+            </div>
+            <div class="cfg-field">
+              <label for="cfgBrandTitle">App Title</label>
+              <input type="text" id="cfgBrandTitle">
+            </div>
+          </div>
+          <div class="cfg-row-2">
+            <div class="cfg-field">
+              <label for="cfgDefaultTicker">Default Startup Symbol</label>
+              <input type="text" id="cfgDefaultTicker" placeholder="e.g. NIFTY or AAPL">
+            </div>
+            <div class="cfg-field">
+              <label for="cfgDefaultMarket">Default Market</label>
+              <select id="cfgDefaultMarket">
+                <option value="auto">Auto Detect</option>
+                <option value="in">India (NSE/BSE)</option>
+                <option value="us">US (NASDAQ/NYSE)</option>
+              </select>
+            </div>
+          </div>
+          <div class="cfg-row-2">
+            <div class="cfg-field">
+              <label for="cfgDefaultChart">Default Chart View</label>
+              <select id="cfgDefaultChart">
+                <option value="candlestick">Candlestick Chart</option>
+                <option value="tv">TradingView Pro</option>
+              </select>
+            </div>
+            <div class="cfg-field">
+              <label for="cfgAnalyzeLabel">Analyze Button Text</label>
+              <input type="text" id="cfgAnalyzeLabel">
+            </div>
+          </div>
+          <div class="cfg-field">
+            <label for="cfgSearchPlaceholder">Search Placeholder</label>
+            <input type="text" id="cfgSearchPlaceholder">
+          </div>
+          <div class="cfg-row-2">
+            <div class="cfg-field">
+              <label for="cfgAiChartH">Candlestick Height (px)</label>
+              <input type="number" id="cfgAiChartH" min="240" max="900" step="10">
+            </div>
+            <div class="cfg-field">
+              <label for="cfgTvChartH">TradingView Height (px)</label>
+              <input type="number" id="cfgTvChartH" min="280" max="1000" step="10">
+            </div>
+          </div>
+          <div class="cfg-row-2">
+            <div class="cfg-field">
+              <label for="cfgDefaultTf">Default Timeframe</label>
+              <select id="cfgDefaultTf">
+                <option value="32">32 Days</option>
+                <option value="90">3 Months</option>
+                <option value="180">6 Months</option>
+                <option value="ALL">1 Year</option>
+              </select>
+            </div>
+            <div class="cfg-field">
+              <label for="cfgTickerSpeed">Ticker Speed (sec)</label>
+              <input type="number" id="cfgTickerSpeed" min="15" max="120" step="5">
+            </div>
+          </div>
+          <label class="cfg-check"><input type="checkbox" id="cfgShowTicker"> Show top scrolling ticker tape</label>
+          <label class="cfg-check"><input type="checkbox" id="cfgShowWatchlist"> Show trending watchlist strip</label>
+          <label class="cfg-check"><input type="checkbox" id="cfgShowTensor"> Show 32×32 DQN Vision Tensor</label>
+          <label class="cfg-check"><input type="checkbox" id="cfgShowPeers"> Show related sector peers</label>
+          <label class="cfg-check"><input type="checkbox" id="cfgShowReasons"> Show plain-English explanation box</label>
+        </div>
+
+        <!-- Watchlist Editor -->
+        <div class="drawer-section" id="dsec-watchlist">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:0.82rem; color:var(--text-muted);">Edit quick-access pills (Label &amp; Query/Ticker):</span>
+            <button type="button" class="btn-sm" onclick="addWatchlistEditorRow()">+ Add Pill</button>
+          </div>
+          <div id="watchlistEditorList" style="display:flex; flex-direction:column; gap:0.5rem;"></div>
+        </div>
+
+        <!-- Ticker Tape Editor -->
+        <div class="drawer-section" id="dsec-ticker">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:0.82rem; color:var(--text-muted);">Edit items shown in the scrolling header tape:</span>
+            <button type="button" class="btn-sm" onclick="addTickerEditorRow()">+ Add Item</button>
+          </div>
+          <div id="tickerEditorList" style="display:flex; flex-direction:column; gap:0.5rem;"></div>
+        </div>
+
+        <!-- Export / Import / Reset -->
+        <div class="drawer-section" id="dsec-backup">
+          <p style="font-size:0.84rem; color:var(--text-muted); line-height:1.45;">
+            All customizations are saved automatically in your browser (<code>localStorage</code>) on this device. Export JSON to share or copy your setup to another device.
+          </p>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <button type="button" class="btn-sm" onclick="exportConfigJson()">⬇ Export Config JSON</button>
+            <button type="button" class="btn-sm" onclick="loadConfigIntoTextarea()">↻ Load Current JSON</button>
+          </div>
+          <div class="cfg-field">
+            <label for="cfgJsonBox">Config JSON (Import / Copy)</label>
+            <textarea id="cfgJsonBox" rows="10" placeholder="Paste exported JSON here and click Import..."></textarea>
+          </div>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <button type="button" class="btn-primary" onclick="importConfigJson()">Import JSON</button>
+            <button type="button" class="btn-sm btn-danger" onclick="resetUserConfig()">Reset Everything to Defaults</button>
+          </div>
+          <div id="cfgBackupStatus" style="font-size:0.8rem; color:var(--green);"></div>
+        </div>
+      </div>
+      <div class="drawer-footer">
+        <button type="button" class="btn-sm btn-danger" onclick="resetUserConfig()">Reset Defaults</button>
+        <div style="display:flex; gap:0.5rem;">
+          <button type="button" class="btn-sm" onclick="closeCustomizeDrawer()">Cancel</button>
+          <button type="button" class="btn-primary" onclick="saveCustomizeDrawer()">Save &amp; Apply</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Expansive Main Workspace -->
+  <main class="main-workspace" id="mainWorkspace">
+    <div class="loading-state">Initializing real-time market data &amp; AI model...</div>
+  </main>
+
+  <script>
+    const CONFIG_STORAGE_KEY = 'stockpred_user_config_v1';
+
+    const DEFAULT_CONFIG = {
+      brandIcon: '📈',
+      brandTitle: 'DQN Trading',
+      defaultTicker: 'NIFTY',
+      defaultMarket: 'auto',
+      defaultChart: 'candlestick',
+      defaultTimeframe: '32',
+      analyzeLabel: 'Analyze',
+      searchPlaceholder: 'Search stock, index, commodity, or company (e.g. Nifty 50, Tata Motors, Reliance, Crude Oil, Nvidia)...',
+      aiChartHeight: 480,
+      tvChartHeight: 560,
+      tickerSpeed: 55,
+      showTicker: true,
+      showWatchlist: true,
+      showTensor: true,
+      showPeers: true,
+      showReasons: true,
+      labels: {
+        trendingLabel: 'Trending:',
+        forecastTitle: '🤖 AI Market Forecast & Signal',
+        reasonsTitle: 'Why This Recommendation?',
+        metricsTitle: '📊 Key Metrics & AI Vision',
+        peersTitle: 'Related Sector Peers',
+        chartTitle: 'Technical Price Chart',
+        chartSubtitle: 'Visual verification of pattern'
+      },
+      watchlist: [
+        { label: 'Nifty 50', query: 'NIFTY' },
+        { label: 'Sensex', query: 'SENSEX' },
+        { label: 'IREDA 🔥', query: 'IREDA' },
+        { label: 'Suzlon', query: 'Suzlon' },
+        { label: 'Paytm', query: 'Paytm' },
+        { label: 'RVNL', query: 'RVNL' },
+        { label: 'Vi (Idea)', query: 'Vodafone Idea' },
+        { label: 'Tata Motors', query: 'Tata Motors' },
+        { label: 'Reliance', query: 'Reliance' },
+        { label: 'Crude Oil', query: 'Crude Oil' },
+        { label: 'Natural Gas', query: 'Natural Gas' },
+        { label: 'BSE Ltd', query: 'BSE' },
+        { label: 'TCS', query: 'Tata' },
+        { label: 'Nvidia', query: 'Nvidia' }
+      ],
+      tickerItems: [
+        { sym: 'IREDA', query: 'IREDA', price: '₹228.40', chg: '+14.20 (+6.63%)', dir: 'pos' },
+        { sym: 'Vodafone Idea', query: 'Vodafone Idea', price: '₹13.40', chg: '-0.85 (-5.96%)', dir: 'neg' },
+        { sym: 'Suzlon Energy', query: 'Suzlon', price: '₹68.90', chg: '+3.40 (+5.19%)', dir: 'pos' },
+        { sym: 'Paytm', query: 'Paytm', price: '₹642.10', chg: '-34.50 (-5.10%)', dir: 'neg' },
+        { sym: 'RVNL', query: 'RVNL', price: '₹564.00', chg: '+22.40 (+4.14%)', dir: 'pos' },
+        { sym: 'Yes Bank', query: 'Yes Bank', price: '₹21.80', chg: '-1.15 (-5.01%)', dir: 'neg' },
+        { sym: 'BSE Ltd', query: 'BSE', price: '₹3,289.80', chg: '+115.00 (+3.62%)', dir: 'pos' },
+        { sym: 'Nat Gas', query: 'Natural Gas', price: '₹188.90', chg: '-7.20 (-3.67%)', dir: 'neg' },
+        { sym: 'Crude Oil', query: 'Crude Oil', price: '₹9,048.00', chg: '+314.00 (+3.60%)', dir: 'pos' },
+        { sym: 'HAL', query: 'HAL', price: '₹5,000.50', chg: '+145.00 (+2.99%)', dir: 'pos' },
+        { sym: 'SENSEX', query: 'SENSEX', price: '74,764.23', chg: '-813.35 (-1.08%)', dir: 'neg' },
+        { sym: 'Adani Power', query: 'Adani Power', price: '₹682.30', chg: '+18.70 (+2.82%)', dir: 'pos' },
+        { sym: 'NIFTY 50', query: 'NIFTY', price: '23,431.50', chg: '-203.60 (-0.86%)', dir: 'neg' },
+        { sym: 'Tata Motors', query: 'Tata Motors', price: '₹980.25', chg: '+24.30 (+2.54%)', dir: 'pos' },
+        { sym: 'TCS', query: 'Tata', price: '₹4,210.00', chg: '-48.50 (-1.14%)', dir: 'neg' },
+        { sym: 'NVIDIA', query: 'Nvidia', price: '$128.40', chg: '+3.10 (+2.47%)', dir: 'pos' }
+      ]
+    };
+
+    function cloneConfig(obj) {
+      return JSON.parse(JSON.stringify(obj));
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function loadUserConfig() {
+      try {
+        const raw = localStorage.getItem(CONFIG_STORAGE_KEY);
+        if (!raw) return cloneConfig(DEFAULT_CONFIG);
+        const parsed = JSON.parse(raw);
+        return {
+          ...cloneConfig(DEFAULT_CONFIG),
+          ...parsed,
+          labels: { ...DEFAULT_CONFIG.labels, ...(parsed.labels || {}) },
+          watchlist: Array.isArray(parsed.watchlist) ? parsed.watchlist : cloneConfig(DEFAULT_CONFIG.watchlist),
+          tickerItems: Array.isArray(parsed.tickerItems) ? parsed.tickerItems : cloneConfig(DEFAULT_CONFIG.tickerItems)
+        };
+      } catch (err) {
+        return cloneConfig(DEFAULT_CONFIG);
+      }
+    }
+
+    function saveUserConfig() {
+      try {
+        localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(userConfig));
+      } catch (err) {
+        console.warn('Could not persist user config:', err);
+      }
+    }
+
+    let userConfig = loadUserConfig();
+    let editModeActive = false;
+    let currentTheme = localStorage.getItem('theme') || 'light';
+    let currentMilestones = [];
+    let currentCurrency = '$';
+    let currentTvSymbol = 'NSE:NIFTY';
+    let currentCandles = [];
+    let currentAction = 'LONG';
+    let activeChartTab = userConfig.defaultChart || 'candlestick';
+    let lastLoadedData = null;
+
+    let tvChart = null;
+    let tvCandleSeries = null;
+    let tvVolumeSeries = null;
+
+    function getLabel(key) {
+      return (userConfig.labels && userConfig.labels[key]) || DEFAULT_CONFIG.labels[key] || '';
+    }
+
+    function renderTickerTape() {
+      const vp = document.getElementById('tickerViewport');
+      const track = document.getElementById('tickerTrack');
+      if (!vp || !track) return;
+
+      const items = (userConfig.tickerItems || []).filter(i => i && (i.sym || i.query));
+      vp.style.display = userConfig.showTicker && items.length > 0 ? 'flex' : 'none';
+      if (!userConfig.showTicker || items.length === 0) {
+        track.innerHTML = '';
+        return;
+      }
+
+      const speed = Math.min(120, Math.max(15, Number(userConfig.tickerSpeed) || 55));
+      track.style.animationDuration = `${speed}s`;
+
+      const seqHtml = items.map(item => {
+        const dirClass = item.dir === 'neg' ? 'neg' : 'pos';
+        const q = escapeHtml(item.query || item.sym);
+        return `
+          <div class="t-item" data-query="${q}" title="Click to analyze ${escapeHtml(item.sym)}">
+            <span class="t-sym">${escapeHtml(item.sym)}</span>
+            <span class="t-price">${escapeHtml(item.price)}</span>
+            <span class="t-chg ${dirClass}">${escapeHtml(item.chg)}</span>
+          </div>
+        `;
+      }).join('');
+
+      // Duplicate sequence for seamless infinite loop
+      track.innerHTML = seqHtml + seqHtml;
+      track.querySelectorAll('.t-item').forEach(el => {
+        el.addEventListener('click', () => setTicker(el.getAttribute('data-query')));
+      });
+    }
+
+    function renderWatchlistStrip() {
+      const strip = document.getElementById('watchlistStrip');
+      if (!strip) return;
+      strip.style.display = userConfig.showWatchlist ? 'flex' : 'none';
+      if (!userConfig.showWatchlist) return;
+
+      const pills = (userConfig.watchlist || []).filter(p => p && (p.label || p.query));
+      strip.innerHTML = `
+        <span class="w-label" data-editable="trendingLabel">${escapeHtml(getLabel('trendingLabel'))}</span>
+        ${pills.map(p => `<button type="button" class="w-pill" data-query="${escapeHtml(p.query || p.label)}">${escapeHtml(p.label || p.query)}</button>`).join('')}
+        <button type="button" class="w-pill-edit" onclick="openCustomizeDrawer('watchlist')" title="Edit watchlist pills">✎ Edit</button>
+      `;
+
+      strip.querySelectorAll('.w-pill').forEach(btn => {
+        btn.addEventListener('click', () => setTicker(btn.getAttribute('data-query')));
+      });
+      if (editModeActive) applyEditableAttributes();
+    }
+
+    function applyUserConfig() {
+      const root = document.documentElement;
+      const aiH = Math.min(900, Math.max(240, Number(userConfig.aiChartHeight) || 480));
+      const tvH = Math.min(1000, Math.max(280, Number(userConfig.tvChartHeight) || 560));
+      root.style.setProperty('--ai-chart-h', `${aiH}px`);
+      root.style.setProperty('--tv-chart-h', `${tvH}px`);
+      root.style.setProperty('--ai-chart-h-mobile', `${Math.min(aiH, 360)}px`);
+      root.style.setProperty('--tv-chart-h-mobile', `${Math.min(tvH, 420)}px`);
+
+      const bIcon = document.getElementById('brandIcon');
+      const bTitle = document.getElementById('brandTitle');
+      if (bIcon) bIcon.textContent = userConfig.brandIcon || '📈';
+      if (bTitle) bTitle.textContent = userConfig.brandTitle || 'DQN Trading';
+
+      const input = document.getElementById('ticker-input');
+      if (input) input.placeholder = userConfig.searchPlaceholder || DEFAULT_CONFIG.searchPlaceholder;
+
+      const btn = document.getElementById('submit-btn');
+      if (btn) btn.textContent = userConfig.analyzeLabel || 'Analyze';
+
+      const mSel = document.getElementById('market-select');
+      if (mSel && ['auto', 'in', 'us'].includes(userConfig.defaultMarket)) {
+        mSel.value = userConfig.defaultMarket;
+      }
+
+      renderTickerTape();
+      renderWatchlistStrip();
+      if (editModeActive) applyEditableAttributes();
+    }
+
+    /* Inline Text Edit Mode */
+    function applyEditableAttributes() {
+      document.querySelectorAll('[data-editable]').forEach(el => {
+        el.setAttribute('contenteditable', editModeActive ? 'true' : 'false');
+        if (editModeActive && !el.dataset.editBound) {
+          el.dataset.editBound = '1';
+          el.addEventListener('blur', () => {
+            const key = el.getAttribute('data-editable');
+            const val = el.textContent.trim();
+            if (key === 'brandIcon') userConfig.brandIcon = val || '📈';
+            else if (key === 'brandTitle') userConfig.brandTitle = val || 'DQN Trading';
+            else if (key) userConfig.labels[key] = val;
+            saveUserConfig();
+          });
+          el.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') {
+              ev.preventDefault();
+              el.blur();
+            }
+          });
+        }
+      });
+    }
+
+    function toggleEditMode(forceState) {
+      editModeActive = typeof forceState === 'boolean' ? forceState : !editModeActive;
+      document.body.classList.toggle('edit-mode', editModeActive);
+      const btn = document.getElementById('editModeBtn');
+      if (btn) btn.classList.toggle('active', editModeActive);
+      applyEditableAttributes();
+    }
+
+    /* Customize Drawer */
+    let draftWatchlist = [];
+    let draftTicker = [];
+
+    function switchDrawerTab(tab, btnEl) {
+      document.querySelectorAll('.drawer-tab').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.drawer-section').forEach(s => s.classList.remove('active'));
+      if (btnEl) btnEl.classList.add('active');
+      const sec = document.getElementById(`dsec-${tab}`);
+      if (sec) sec.classList.add('active');
+      if (tab === 'backup') loadConfigIntoTextarea();
+    }
+
+    function openCustomizeDrawer(initialTab = 'general') {
+      const backdrop = document.getElementById('customizeBackdrop');
+      if (!backdrop) return;
+
+      document.getElementById('cfgBrandIcon').value = userConfig.brandIcon || '';
+      document.getElementById('cfgBrandTitle').value = userConfig.brandTitle || '';
+      document.getElementById('cfgDefaultTicker').value = userConfig.defaultTicker || 'NIFTY';
+      document.getElementById('cfgDefaultMarket').value = userConfig.defaultMarket || 'auto';
+      document.getElementById('cfgDefaultChart').value = userConfig.defaultChart || 'candlestick';
+      document.getElementById('cfgDefaultTf').value = String(userConfig.defaultTimeframe || '32');
+      document.getElementById('cfgAnalyzeLabel').value = userConfig.analyzeLabel || 'Analyze';
+      document.getElementById('cfgSearchPlaceholder').value = userConfig.searchPlaceholder || '';
+      document.getElementById('cfgAiChartH').value = Number(userConfig.aiChartHeight) || 480;
+      document.getElementById('cfgTvChartH').value = Number(userConfig.tvChartHeight) || 560;
+      document.getElementById('cfgTickerSpeed').value = Number(userConfig.tickerSpeed) || 55;
+      document.getElementById('cfgShowTicker').checked = Boolean(userConfig.showTicker);
+      document.getElementById('cfgShowWatchlist').checked = Boolean(userConfig.showWatchlist);
+      document.getElementById('cfgShowTensor').checked = Boolean(userConfig.showTensor);
+      document.getElementById('cfgShowPeers').checked = Boolean(userConfig.showPeers);
+      document.getElementById('cfgShowReasons').checked = Boolean(userConfig.showReasons);
+
+      draftWatchlist = cloneConfig(userConfig.watchlist || []);
+      draftTicker = cloneConfig(userConfig.tickerItems || []);
+      renderWatchlistEditor();
+      renderTickerEditor();
+      document.getElementById('cfgBackupStatus').textContent = '';
+
+      const tabs = document.querySelectorAll('.drawer-tab');
+      const tabIdx = { general: 0, watchlist: 1, ticker: 2, backup: 3 }[initialTab] ?? 0;
+      switchDrawerTab(initialTab, tabs[tabIdx]);
+
+      backdrop.classList.add('open');
+    }
+
+    function closeCustomizeDrawer() {
+      const backdrop = document.getElementById('customizeBackdrop');
+      if (backdrop) backdrop.classList.remove('open');
+    }
+
+    function renderWatchlistEditor() {
+      const list = document.getElementById('watchlistEditorList');
+      if (!list) return;
+      if (draftWatchlist.length === 0) {
+        list.innerHTML = '<div style="font-size:0.82rem; color:var(--text-muted); padding:0.5rem;">No watchlist pills. Click "+ Add Pill".</div>';
+        return;
+      }
+      list.innerHTML = draftWatchlist.map((item, idx) => `
+        <div class="cfg-list-item">
+          <div class="cfg-item-grid">
+            <input type="text" value="${escapeHtml(item.label)}" placeholder="Display label" oninput="draftWatchlist[${idx}].label = this.value">
+            <input type="text" value="${escapeHtml(item.query)}" placeholder="Ticker/query" oninput="draftWatchlist[${idx}].query = this.value">
+            <button type="button" class="btn-sm btn-danger" onclick="removeWatchlistEditorRow(${idx})" title="Remove">✕</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function addWatchlistEditorRow() {
+      draftWatchlist.push({ label: 'Apple', query: 'AAPL' });
+      renderWatchlistEditor();
+    }
+
+    function removeWatchlistEditorRow(idx) {
+      draftWatchlist.splice(idx, 1);
+      renderWatchlistEditor();
+    }
+
+    function renderTickerEditor() {
+      const list = document.getElementById('tickerEditorList');
+      if (!list) return;
+      if (draftTicker.length === 0) {
+        list.innerHTML = '<div style="font-size:0.82rem; color:var(--text-muted); padding:0.5rem;">No ticker items. Click "+ Add Item".</div>';
+        return;
+      }
+      list.innerHTML = draftTicker.map((item, idx) => `
+        <div class="cfg-list-item">
+          <div class="cfg-ticker-grid">
+            <input type="text" value="${escapeHtml(item.sym)}" placeholder="Symbol label" oninput="draftTicker[${idx}].sym = this.value">
+            <input type="text" value="${escapeHtml(item.query)}" placeholder="Search query" oninput="draftTicker[${idx}].query = this.value">
+            <input type="text" value="${escapeHtml(item.price)}" placeholder="Price text" oninput="draftTicker[${idx}].price = this.value">
+            <input type="text" value="${escapeHtml(item.chg)}" placeholder="Change text" oninput="draftTicker[${idx}].chg = this.value">
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
+            <select onchange="draftTicker[${idx}].dir = this.value" style="padding:0.3rem 0.5rem; border:1px solid var(--border-sub); border-radius:5px; background:var(--card-bg); color:var(--text); font-size:0.78rem;">
+              <option value="pos" ${item.dir === 'pos' ? 'selected' : ''}>Positive (Green)</option>
+              <option value="neg" ${item.dir === 'neg' ? 'selected' : ''}>Negative (Red)</option>
+            </select>
+            <button type="button" class="btn-sm btn-danger" onclick="removeTickerEditorRow(${idx})">Remove</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function addTickerEditorRow() {
+      draftTicker.push({ sym: 'AAPL', query: 'AAPL', price: '$--', chg: 'Click to view', dir: 'pos' });
+      renderTickerEditor();
+    }
+
+    function removeTickerEditorRow(idx) {
+      draftTicker.splice(idx, 1);
+      renderTickerEditor();
+    }
+
+    function saveCustomizeDrawer() {
+      userConfig.brandIcon = document.getElementById('cfgBrandIcon').value.trim() || '📈';
+      userConfig.brandTitle = document.getElementById('cfgBrandTitle').value.trim() || 'DQN Trading';
+      userConfig.defaultTicker = document.getElementById('cfgDefaultTicker').value.trim() || 'NIFTY';
+      userConfig.defaultMarket = document.getElementById('cfgDefaultMarket').value || 'auto';
+      userConfig.defaultChart = document.getElementById('cfgDefaultChart').value || 'candlestick';
+      userConfig.defaultTimeframe = document.getElementById('cfgDefaultTf').value || '32';
+      userConfig.analyzeLabel = document.getElementById('cfgAnalyzeLabel').value.trim() || 'Analyze';
+      userConfig.searchPlaceholder = document.getElementById('cfgSearchPlaceholder').value.trim() || DEFAULT_CONFIG.searchPlaceholder;
+      userConfig.aiChartHeight = Number(document.getElementById('cfgAiChartH').value) || 480;
+      userConfig.tvChartHeight = Number(document.getElementById('cfgTvChartH').value) || 560;
+      userConfig.tickerSpeed = Number(document.getElementById('cfgTickerSpeed').value) || 55;
+      userConfig.showTicker = document.getElementById('cfgShowTicker').checked;
+      userConfig.showWatchlist = document.getElementById('cfgShowWatchlist').checked;
+      userConfig.showTensor = document.getElementById('cfgShowTensor').checked;
+      userConfig.showPeers = document.getElementById('cfgShowPeers').checked;
+      userConfig.showReasons = document.getElementById('cfgShowReasons').checked;
+      userConfig.watchlist = draftWatchlist.filter(i => (i.label || '').trim() || (i.query || '').trim());
+      userConfig.tickerItems = draftTicker.filter(i => (i.sym || '').trim() || (i.query || '').trim());
+
+      activeChartTab = userConfig.defaultChart;
+      saveUserConfig();
+      applyUserConfig();
+      closeCustomizeDrawer();
+
+      if (lastLoadedData) {
+        renderWorkspace(lastLoadedData);
+      }
+    }
+
+    function loadConfigIntoTextarea() {
+      const box = document.getElementById('cfgJsonBox');
+      if (box) box.value = JSON.stringify(userConfig, null, 2);
+    }
+
+    function exportConfigJson() {
+      loadConfigIntoTextarea();
+      const blob = new Blob([JSON.stringify(userConfig, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'stockpred-config.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      document.getElementById('cfgBackupStatus').textContent = 'Exported stockpred-config.json';
+    }
+
+    function importConfigJson() {
+      const status = document.getElementById('cfgBackupStatus');
+      try {
+        const raw = document.getElementById('cfgJsonBox').value;
+        const parsed = JSON.parse(raw);
+        userConfig = {
+          ...cloneConfig(DEFAULT_CONFIG),
+          ...parsed,
+          labels: { ...DEFAULT_CONFIG.labels, ...(parsed.labels || {}) },
+          watchlist: Array.isArray(parsed.watchlist) ? parsed.watchlist : cloneConfig(DEFAULT_CONFIG.watchlist),
+          tickerItems: Array.isArray(parsed.tickerItems) ? parsed.tickerItems : cloneConfig(DEFAULT_CONFIG.tickerItems)
+        };
+        saveUserConfig();
+        applyUserConfig();
+        openCustomizeDrawer('backup');
+        status.style.color = 'var(--green)';
+        status.textContent = 'Imported configuration successfully!';
+        if (lastLoadedData) renderWorkspace(lastLoadedData);
+      } catch (err) {
+        status.style.color = 'var(--red)';
+        status.textContent = 'Invalid JSON: ' + err.message;
+      }
+    }
+
+    function resetUserConfig() {
+      userConfig = cloneConfig(DEFAULT_CONFIG);
+      localStorage.removeItem(CONFIG_STORAGE_KEY);
+      activeChartTab = userConfig.defaultChart;
+      applyUserConfig();
+      document.getElementById('ticker-input').value = userConfig.defaultTicker;
+      closeCustomizeDrawer();
+      if (lastLoadedData) renderWorkspace(lastLoadedData);
+    }
+
+    function applyTheme(theme) {
+      currentTheme = theme;
+      document.documentElement.setAttribute('data-theme', theme);
+      localStorage.setItem('theme', theme);
+      
+      const icon = document.getElementById('themeIcon');
+      if (icon) {
+        icon.innerText = theme === 'light' ? '☀️' : '🌙';
+      }
+
+      if (activeChartTab === 'candlestick' && currentCandles.length > 0) {
+        initAIChart('aiChartCanvas', currentCandles, currentAction);
+      } else if (activeChartTab === 'tv' && currentTvSymbol) {
+        renderTradingViewProWidget(currentTvSymbol);
+      }
+    }
+
+    function toggleTheme() {
+      applyTheme(currentTheme === 'light' ? 'dark' : 'light');
+    }
+
+    function switchChartTab(tab) {
+      activeChartTab = tab;
+      const tabCandle = document.getElementById('tabBtnCandle');
+      const tabTv = document.getElementById('tabBtnTv');
+      const panelCandle = document.getElementById('panelCandle');
+      const panelTv = document.getElementById('panelTv');
+
+      if (tab === 'candlestick') {
+        if (tabCandle) tabCandle.classList.add('active');
+        if (tabTv) tabTv.classList.remove('active');
+        if (panelCandle) panelCandle.style.display = 'block';
+        if (panelTv) panelTv.style.display = 'none';
+        if (currentCandles.length > 0) {
+          initAIChart('aiChartCanvas', currentCandles, currentAction);
+        }
+      } else {
+        if (tabTv) tabTv.classList.add('active');
+        if (tabCandle) tabCandle.classList.remove('active');
+        if (panelTv) panelTv.style.display = 'block';
+        if (panelCandle) panelCandle.style.display = 'none';
+        renderTradingViewProWidget(currentTvSymbol);
+      }
+    }
+
+    function setTicker(name) {
+      document.getElementById('ticker-input').value = name;
+      document.getElementById('search-form').dispatchEvent(new Event('submit'));
+    }
+
+    function onSliderChange(sliderIdx) {
+      if (!currentMilestones || currentMilestones.length === 0) return;
+      const item = currentMilestones[sliderIdx];
+      if (!item) return;
+
+      const setVal = (id, text, color) => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.innerText = text;
+          if (color) el.style.color = color;
+        }
+      };
+
+      setVal('sliderDaysBadge', `${item.days} Days`);
+      setVal('mHorizon', `${item.days}D (${item.date_since})`);
+      setVal('mPriceThen', `${currentCurrency}${item.past_price.toLocaleString()}`);
+      
+      const retColor = item.return_pct >= 0 ? 'var(--green)' : 'var(--red)';
+      setVal('mReturn', `${item.return_pct >= 0 ? '+' : ''}${item.return_pct}%`, retColor);
+
+      const verdictColor = item.verdict.includes('BUY') ? 'var(--green)' : (item.verdict.includes('SELL') ? 'var(--red)' : 'var(--amber)');
+      setVal('mVerdict', item.verdict, verdictColor);
+
+      setVal('mTarget', `${currentCurrency}${item.projected_target.toLocaleString()}`);
+
+      if (tvChart && currentCandles.length > 0) {
+        const lookbackCount = Math.min(currentCandles.length, Math.max(32, Math.round(item.days * (currentCandles.length / 365.0))));
+        const slice = currentCandles.slice(-lookbackCount);
+        if (slice.length > 0) {
+          tvChart.timeScale().setVisibleRange({
+            from: slice[0].time,
+            to: slice[slice.length - 1].time
+          });
+        }
+      }
+    }
+
+    function filterChartTimeframe(days, btnEl) {
+      document.querySelectorAll('.tf-btn').forEach(btn => btn.classList.remove('active'));
+      if (btnEl) btnEl.classList.add('active');
+      if (!tvChart || currentCandles.length === 0) return;
+
+      if (days === 'ALL') {
+        tvChart.timeScale().fitContent();
+        return;
+      }
+
+      const numDays = Number(days) || 32;
+      const count = Math.min(currentCandles.length, Math.max(20, Math.round(numDays * (currentCandles.length / 365.0))));
+      const slice = currentCandles.slice(-count);
+      if (slice.length > 0) {
+        tvChart.timeScale().setVisibleRange({
+          from: slice[0].time,
+          to: slice[slice.length - 1].time
+        });
+      }
+    }
+
+    function renderTradingViewProWidget(symbol) {
+      const mount = document.getElementById('tradingview_widget_mount');
+      if (!mount) return;
+      mount.innerHTML = '';
+
+      const widgetContainerId = 'tv_chart_' + Math.random().toString(36).substring(2, 9);
+      const innerDiv = document.createElement('div');
+      innerDiv.id = widgetContainerId;
+      innerDiv.style.height = '100%';
+      innerDiv.style.width = '100%';
+      mount.appendChild(innerDiv);
+
+      if (typeof TradingView !== 'undefined') {
+        new TradingView.widget({
+          "autosize": true,
+          "symbol": symbol,
+          "interval": "5",
+          "timezone": "Asia/Kolkata",
+          "theme": currentTheme,
+          "style": "1",
+          "locale": "en",
+          "toolbar_bg": currentTheme === 'light' ? "#f9fafb" : "#0f172a",
+          "enable_publishing": false,
+          "withdateranges": true,
+          "hide_side_toolbar": false,
+          "allow_symbol_change": true,
+          "save_image": true,
+          "container_id": widgetContainerId
+        });
+      }
+    }
+
+    function initAIChart(containerId, candles, action) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      container.innerHTML = '';
+
+      const isLight = currentTheme === 'light';
+      const bgColor = isLight ? '#ffffff' : '#0c1322';
+      const textColor = isLight ? '#374151' : '#9ca3af';
+      const gridColor = isLight ? '#f3f4f6' : '#1e293b';
+      const borderColor = isLight ? '#e5e7eb' : '#374151';
+
+      tvChart = LightweightCharts.createChart(container, {
+        layout: {
+          background: { color: bgColor },
+          textColor: textColor
+        },
+        grid: {
+          vertLines: { color: gridColor },
+          horzLines: { color: gridColor }
+        },
+        crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+        rightPriceScale: { borderColor: borderColor },
+        timeScale: { borderColor: borderColor, timeVisible: true }
+      });
+
+      tvCandleSeries = tvChart.addCandlestickSeries({
+        upColor: '#089981',
+        downColor: '#f23645',
+        borderVisible: false,
+        wickUpColor: '#089981',
+        wickDownColor: '#f23645'
+      });
+
+      const formattedCandles = candles.map(c => ({
+        time: c.time,
+        open: c.open,
+        high: c.high,
+        low: c.low,
+        close: c.close
+      }));
+      tvCandleSeries.setData(formattedCandles);
+
+      tvVolumeSeries = tvChart.addHistogramSeries({
+        priceFormat: { type: 'volume' },
+        priceScaleId: '',
+        scaleMargins: { top: 0.82, bottom: 0 }
+      });
+
+      const volumeData = candles.map(c => ({
+        time: c.time,
+        value: c.volume,
+        color: c.close >= c.open ? 'rgba(8, 153, 129, 0.35)' : 'rgba(242, 54, 69, 0.35)'
+      }));
+      tvVolumeSeries.setData(volumeData);
+
+      if (candles.length > 0) {
+        const lastCandle = candles[candles.length - 1];
+        let markerColor = '#f59e0b';
+        let markerShape = 'circle';
+        let markerText = 'HOLD';
+
+        if (action === 'LONG') {
+          markerColor = '#089981';
+          markerShape = 'arrowUp';
+          markerText = 'AI: BUY';
+        } else if (action === 'SHORT') {
+          markerColor = '#f23645';
+          markerShape = 'arrowDown';
+          markerText = 'AI: SELL';
+        }
+
+        tvCandleSeries.setMarkers([{
+          time: lastCandle.time,
+          position: action === 'LONG' ? 'belowBar' : 'aboveBar',
+          color: markerColor,
+          shape: markerShape,
+          text: markerText
+        }]);
+      }
+
+      if (candles.length > 0) {
+        const last = candles[candles.length - 1];
+        updateOHLCLegend(last.open, last.high, last.low, last.close);
+      }
+
+      tvChart.subscribeCrosshairMove(param => {
+        if (!param || !param.time || !param.seriesData.get(tvCandleSeries)) {
+          if (candles.length > 0) {
+            const last = candles[candles.length - 1];
+            updateOHLCLegend(last.open, last.high, last.low, last.close);
+          }
+          return;
+        }
+        const data = param.seriesData.get(tvCandleSeries);
+        updateOHLCLegend(data.open, data.high, data.low, data.close);
+      });
+
+      const defTf = userConfig.defaultTimeframe || '32';
+      if (defTf === 'ALL') {
+        tvChart.timeScale().fitContent();
+      } else {
+        const tfDays = Number(defTf) || 32;
+        const count = Math.min(candles.length, Math.max(20, Math.round(tfDays * (candles.length / 365.0))));
+        if (count > 0) {
+          const slice = candles.slice(-count);
+          tvChart.timeScale().setVisibleRange({
+            from: slice[0].time,
+            to: slice[slice.length - 1].time
+          });
+        } else {
+          tvChart.timeScale().fitContent();
+        }
+      }
+    }
+
+    function updateOHLCLegend(o, h, l, c) {
+      const el = document.getElementById('aiOhlcLegend');
+      if (!el) return;
+      const col = c >= o ? '#089981' : '#f23645';
+      el.innerHTML = `
+        <span>O: <strong>${o}</strong></span>
+        <span>H: <strong>${h}</strong></span>
+        <span>L: <strong>${l}</strong></span>
+        <span style="color:${col}">C: <strong>${c}</strong></span>
+      `;
+    }
+
+    function renderWorkspace(data) {
+      const area = document.getElementById('mainWorkspace');
+      if (!area) return;
+
+      currentCurrency = data.currency || '$';
+      currentMilestones = data.slider_milestones || [];
+      currentTvSymbol = data.tv_symbol || (data.market.includes('India') ? 'NSE:NIFTY' : 'NASDAQ:AAPL');
+      currentCandles = data.candles || [];
+      currentAction = data.action;
+      const curr = currentCurrency;
+
+      let badgeClass = 'badge-hold';
+      let badgeIcon = '⏸️';
+      if (data.action === 'LONG') { badgeClass = 'badge-buy'; badgeIcon = '🟢'; }
+      else if (data.action === 'SHORT') { badgeClass = 'badge-sell'; badgeIcon = '🔴'; }
+
+      const macroColor = data.pred_365d.trend === 'BULLISH' ? 'color:var(--green)' : (data.pred_365d.trend === 'BEARISH' ? 'color:var(--red)' : 'color:var(--amber)');
+      const macroRetSign = data.pred_365d.return_1y_pct >= 0 ? '+' : '';
+
+      // Build Plain-English Rationale List
+      const reasonsHtml = userConfig.showReasons && data.reasons && data.reasons.length > 0 ? `
+        <div data-editable="reasonsTitle" style="font-size: 0.82rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.5rem;">${escapeHtml(getLabel('reasonsTitle'))}</div>
+        <div class="reasons-box">
+          ${data.reasons.map(r => `<div class="reason-item">${escapeHtml(r)}</div>`).join('')}
+        </div>
+      ` : '';
+
+      // Build Sector Peer Cards
+      let peersHtml = '';
+      if (userConfig.showPeers && data.related_stocks && data.related_stocks.length > 0) {
+        peersHtml = `
+          <div style="margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 0.85rem;">
+            <div data-editable="peersTitle" style="font-size: 0.82rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">${escapeHtml(getLabel('peersTitle'))}</div>
+            <div class="peers-grid">
+              ${data.related_stocks.map(stock => `
+                <div class="peer-chip" data-query="${escapeHtml(stock.ticker)}">
+                  <div class="peer-title">${escapeHtml(stock.name)}</div>
+                  <div class="peer-code">${escapeHtml(stock.ticker)}</div>
+                  <div class="peer-sector-tag">${escapeHtml(stock.sector)}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      const tensorHtml = userConfig.showTensor ? `
+        <div class="tensor-wrapper">
+          <canvas id="matrixCanvas" width="32" height="32"></canvas>
+          <div class="tensor-caption">DQN Vision Tensor (32&times;32) &bull; Top 15: Price | Bot 15: Vol</div>
+        </div>
+      ` : '';
+
+      const defTf = String(userConfig.defaultTimeframe || '32');
+      const isCandleActive = activeChartTab === 'candlestick';
+
+      area.innerHTML = `
+        <!-- TOP HERO: AI PREDICTION & REASONING HUB -->
+        <div class="ai-hub-grid">
+          <!-- Column 1: AI Dual-Horizon Predictions & Interactive Slider -->
+          <div class="hub-card">
+            <!-- Top Meta Bar with AI Verdict -->
+            <div class="chart-meta-bar" style="margin-bottom: 1.15rem; border-bottom: 1px solid var(--border); padding-bottom: 0.85rem;">
+              <div class="symbol-title-group">
+                <span class="symbol-badge">${escapeHtml(data.company_code)}</span>
+                <div>
+                  <span class="symbol-name">${escapeHtml(data.company_name)}</span>
+                  <span class="symbol-exchange">&bull; ${escapeHtml(data.exchange)}</span>
+                </div>
+                <div class="ai-signal-badge ${badgeClass}">
+                  ${badgeIcon} AI: ${escapeHtml(data.action)} (${Math.round(data.signal_strength * 100)}% Confidence)
+                </div>
+              </div>
+            </div>
+
+            <div class="hub-card-title">
+              <span data-editable="forecastTitle">${escapeHtml(getLabel('forecastTitle'))}</span>
+            </div>
+
+            <!-- Dual-Horizon Cards Row -->
+            <div class="horizon-cards-row">
+              <div class="h-mini-card">
+                <div class="h-mini-label">
+                  <span>Tactical Horizon</span>
+                  <span>32 Days</span>
+                </div>
+                <div class="h-mini-val" style="color: ${data.action === 'LONG' ? 'var(--green)' : (data.action === 'SHORT' ? 'var(--red)' : 'var(--amber)')}">
+                  ${escapeHtml(data.action)} SIGNAL
+                </div>
+                <div class="h-mini-desc">
+                  Strength: ${data.signal_strength} &bull; Q-L: ${data.q_values.long} / Q-S: ${data.q_values.short}
+                </div>
+              </div>
+
+              <div class="h-mini-card">
+                <div class="h-mini-label">
+                  <span>Macro Horizon</span>
+                  <span>365 Days (1-Year)</span>
+                </div>
+                <div class="h-mini-val" style="${macroColor}">
+                  ${escapeHtml(data.pred_365d.trend)}
+                </div>
+                <div class="h-mini-desc">
+                  1-Yr Ret: ${macroRetSign}${data.pred_365d.return_1y_pct}% &bull; Target: ${curr}${data.pred_365d.target_range[0]} &ndash; ${curr}${data.pred_365d.target_range[1]}
+                </div>
+              </div>
+            </div>
+
+            <!-- Interactive 365-Day Timeline Slider -->
+            <div class="slider-container">
+              <div class="slider-header-row">
+                <div class="slider-hdr-title">
+                  <span>📅 Timeline Scrubber</span>
+                </div>
+                <span class="slider-badge" id="sliderDaysBadge">32 Days</span>
+              </div>
+
+              <input type="range" class="timeline-range-input" id="horizonSlider" min="0" max="${Math.max(0, currentMilestones.length - 1)}" value="0" oninput="onSliderChange(this.value)" />
+
+              <div class="slider-markers">
+                <span>32D</span>
+                <span>90D (Qtr)</span>
+                <span>180D (Half-Yr)</span>
+                <span>365D (1-Year)</span>
+              </div>
+
+              <div class="slider-stats-grid">
+                <div class="stat-box">
+                  <span class="stat-lbl">Lookback</span>
+                  <span class="stat-val" id="mHorizon">-</span>
+                </div>
+                <div class="stat-box">
+                  <span class="stat-lbl">Price Then</span>
+                  <span class="stat-val" id="mPriceThen">-</span>
+                </div>
+                <div class="stat-box">
+                  <span class="stat-lbl">Return</span>
+                  <span class="stat-val" id="mReturn">-</span>
+                </div>
+                <div class="stat-box">
+                  <span class="stat-lbl">Target</span>
+                  <span class="stat-val" id="mTarget">-</span>
+                </div>
+              </div>
+            </div>
+
+            ${reasonsHtml}
+          </div>
+
+          <!-- Column 2: Key Metrics, Peers & DQN 32x32 Vision Tensor -->
+          <div class="hub-card">
+            <div class="hub-card-title">
+              <span data-editable="metricsTitle">${escapeHtml(getLabel('metricsTitle'))}</span>
+            </div>
+
+            <div class="metrics-table">
+              <div class="m-row"><span class="m-lbl">Current Price</span><span class="m-val">${curr}${data.latest_close.toLocaleString()}</span></div>
+              <div class="m-row"><span class="m-lbl">32-Day Range</span><span class="m-val">${curr}${data.price_range_32d[0]} &ndash; ${curr}${data.price_range_32d[1]}</span></div>
+              <div class="m-row"><span class="m-lbl">52-Week High / Low</span><span class="m-val">${curr}${data.pred_365d.high_52w} &ndash; ${curr}${data.pred_365d.low_52w}</span></div>
+              <div class="m-row"><span class="m-lbl">50-Day / 200-Day SMA</span><span class="m-val">${curr}${data.pred_365d.sma50} / ${curr}${data.pred_365d.sma200}</span></div>
+              <div class="m-row"><span class="m-lbl">Annual Volatility</span><span class="m-val">${data.pred_365d.annual_volatility_pct}%</span></div>
+            </div>
+
+            ${tensorHtml}
+            ${peersHtml}
+          </div>
+        </div>
+
+        <!-- THE EXPANSIVE CANDLESTICK & TECHNICAL CHART (Directly below AI predictions) -->
+        <section class="chart-card">
+          <div class="chart-meta-bar">
+            <div class="symbol-title-group">
+              <span data-editable="chartTitle" style="font-weight: 800; font-size: 1.05rem; color: var(--text);">${escapeHtml(getLabel('chartTitle'))}</span>
+              <span data-editable="chartSubtitle" class="symbol-exchange">&bull; ${escapeHtml(getLabel('chartSubtitle'))}</span>
+            </div>
+
+            <!-- View Switcher Tabs (Candlestick Default + TradingView Side-by-Side) -->
+            <div class="chart-controls-group">
+              <button type="button" class="view-toggle-btn ${isCandleActive ? 'active' : ''}" id="tabBtnCandle" onclick="switchChartTab('candlestick')">
+                🕯️ Candlestick Chart
+              </button>
+              <button type="button" class="view-toggle-btn ${!isCandleActive ? 'active' : ''}" id="tabBtnTv" onclick="switchChartTab('tv')">
+                📊 TradingView Pro
+              </button>
+            </div>
+          </div>
+
+          <!-- View 1: Native Candlestick Chart with AI Signals -->
+          <div id="panelCandle" style="display: ${isCandleActive ? 'block' : 'none'};">
+            <div class="ai-chart-mount">
+              <div class="ai-chart-toolbar">
+                <div class="ai-legend" id="aiOhlcLegend">
+                  <span>O: <strong>-</strong></span>
+                  <span>H: <strong>-</strong></span>
+                  <span>L: <strong>-</strong></span>
+                  <span>C: <strong>-</strong></span>
+                </div>
+                <div style="display:flex; gap:0.25rem;">
+                  <button type="button" class="tf-btn ${defTf === '32' ? 'active' : ''}" onclick="filterChartTimeframe(32, this)">32D</button>
+                  <button type="button" class="tf-btn ${defTf === '90' ? 'active' : ''}" onclick="filterChartTimeframe(90, this)">3M</button>
+                  <button type="button" class="tf-btn ${defTf === '180' ? 'active' : ''}" onclick="filterChartTimeframe(180, this)">6M</button>
+                  <button type="button" class="tf-btn ${defTf === 'ALL' ? 'active' : ''}" onclick="filterChartTimeframe('ALL', this)">1Y</button>
+                </div>
+              </div>
+              <div id="aiChartCanvas"></div>
+            </div>
+          </div>
+
+          <!-- View 2: Genuine TradingView Pro Widget -->
+          <div id="panelTv" style="display: ${!isCandleActive ? 'block' : 'none'};">
+            <div id="tradingview_widget_mount"></div>
+          </div>
+        </section>
+      `;
+
+      area.querySelectorAll('.peer-chip').forEach(chip => {
+        chip.addEventListener('click', () => setTicker(chip.getAttribute('data-query')));
+      });
+
+      if (activeChartTab === 'candlestick') {
+        if (data.candles && data.candles.length > 0) {
+          initAIChart('aiChartCanvas', data.candles, data.action);
+        }
+      } else {
+        renderTradingViewProWidget(currentTvSymbol);
+      }
+
+      // Draw 32x32 DQN Matrix
+      const canvas = document.getElementById('matrixCanvas');
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        const imgData = ctx.createImageData(32, 32);
+        const mat = data.chart_matrix;
+
+        for (let r = 0; r < 32; r++) {
+          for (let c = 0; c < 32; c++) {
+            const idx = (r * 32 + c) * 4;
+            const val = mat[r][c] > 0.5 ? 255 : 0;
+            if (r < 15 && val > 0) {
+              imgData.data[idx] = 255; imgData.data[idx+1] = 255; imgData.data[idx+2] = 255; imgData.data[idx+3] = 255;
+            } else if (r >= 17 && val > 0) {
+              imgData.data[idx] = 37; imgData.data[idx+1] = 99; imgData.data[idx+2] = 235; imgData.data[idx+3] = 255;
+            } else {
+              imgData.data[idx] = 15; imgData.data[idx+1] = 23; imgData.data[idx+2] = 42; imgData.data[idx+3] = 255;
+            }
+          }
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
+
+      if (currentMilestones.length > 0) {
+        onSliderChange(0);
+      }
+
+      if (editModeActive) applyEditableAttributes();
+    }
+
+    document.getElementById('search-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const query = document.getElementById('ticker-input').value.trim();
+      const marketSel = document.getElementById('market-select');
+      const market = marketSel ? marketSel.value : 'auto';
+      const area = document.getElementById('mainWorkspace');
+      const btn = document.getElementById('submit-btn');
+
+      btn.disabled = true;
+      area.innerHTML = '<div class="loading-state">Downloading real-time candlestick data &amp; running DQN model...</div>';
+
+      try {
+        const res = await fetch(`/api?ticker=${encodeURIComponent(query)}&market=${encodeURIComponent(market)}`);
+        const data = await res.json();
+
+        if (data.status !== 'success') {
+          throw new Error(data.message || 'Failed to predict.');
+        }
+
+        lastLoadedData = data;
+        renderWorkspace(data);
+
+      } catch (err) {
+        area.innerHTML = `<div class="error-state">Error loading prediction: ${escapeHtml(err.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      const container = document.getElementById('aiChartCanvas');
+      if (tvChart && container && container.clientWidth > 0) {
+        tvChart.applyOptions({ width: container.clientWidth });
+      }
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      applyUserConfig();
+      const input = document.getElementById('ticker-input');
+      if (input) input.value = userConfig.defaultTicker || 'NIFTY';
+      applyTheme(currentTheme);
+      document.getElementById('search-form').dispatchEvent(new Event('submit'));
+
+      // Enable horizontal mouse wheel scrolling over ticker
+      const tickerVp = document.querySelector('.ticker-scroll-viewport');
+      if (tickerVp) {
+        tickerVp.addEventListener('wheel', (e) => {
+          if (e.deltaY !== 0) {
+            tickerVp.scrollLeft += e.deltaY;
+            e.preventDefault();
+          }
+        }, { passive: false });
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# Local training, evaluation, and unit testing dependencies.
+# Keep requirements.txt minimal (numpy + yfinance) for Vercel serverless deployment.
+-r requirements.txt
+pandas
+torch
