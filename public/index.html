@@ -600,6 +600,7 @@
       .ai-chart-toolbar { flex-wrap: wrap; gap: 0.4rem; }
       #aiChartCanvas { height: var(--ai-chart-h-mobile, 340px); }
       #tradingview_widget_mount { height: var(--tv-chart-h-mobile, 400px); }
+      .m-val-price { font-size: 1.3rem; }
       .cfg-row-2 { grid-template-columns: 1fr; }
     }
 
@@ -707,6 +708,9 @@
     .m-row:last-child { border-bottom: none; }
     .m-lbl { color: var(--text-muted); }
     .m-val { font-weight: 600; color: var(--text); }
+    .m-row-price { align-items: center; padding: 0.55rem 0; }
+    .m-row-price .m-lbl { font-weight: 600; }
+    .m-val-price { font-size: 1.55rem; font-weight: 800; letter-spacing: -0.02em; color: var(--text); line-height: 1.1; }
 
     /* 32x32 DQN AI Vision Tensor Section */
     .tensor-wrapper {
@@ -1816,7 +1820,7 @@
             </div>
 
             <div class="metrics-table">
-              <div class="m-row"><span class="m-lbl">Current Price</span><span class="m-val">${curr}${data.latest_close.toLocaleString()}</span></div>
+              <div class="m-row m-row-price"><span class="m-lbl">Current Price</span><span class="m-val m-val-price">${curr}${data.latest_close.toLocaleString()}</span></div>
               <div class="m-row"><span class="m-lbl">32-Day Range</span><span class="m-val">${curr}${data.price_range_32d[0]} &ndash; ${curr}${data.price_range_32d[1]}</span></div>
               <div class="m-row"><span class="m-lbl">52-Week High / Low</span><span class="m-val">${curr}${data.pred_365d.high_52w} &ndash; ${curr}${data.pred_365d.low_52w}</span></div>
               <div class="m-row"><span class="m-lbl">50-Day / 200-Day SMA</span><span class="m-val">${curr}${data.pred_365d.sma50} / ${curr}${data.pred_365d.sma200}</span></div>
