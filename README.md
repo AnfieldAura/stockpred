@@ -91,3 +91,4 @@ python evaluate.py --checkpoint models/dqn_checkpoint.pt --start 2023-01-01 --en
 1. **Reference Paper:** Trains on 1,500 Russell 3000 stocks for 5M steps; evaluates across 31 countries over 12 years using rendered 2D chart images.
 2. **Our Implementation:** Vectorized NumPy `32×32` chart builder (no Matplotlib/disk I/O), configurable stock universe (default 15 US large-caps), pure-NumPy serverless inference, and a responsive web UI.
 3. **Why:** Keeps runtime footprint tiny (`~413 KB` weights, no PyTorch on Vercel) for fast, low-cost serverless deployment.
+"# stockpred" 
