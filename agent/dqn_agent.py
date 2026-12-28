@@ -2,9 +2,10 @@ import copy
 import random
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 import torch.optim as optim
 from models.cnn_dqn import CNNDQNAgent
-from agent.replay_buffer import ReplayBuffer
+from agent.replay_buffer import ReplayBuffer, PrioritizedReplayBuffer
 
 
 # Action mapping: index -> trading position value
@@ -15,6 +16,11 @@ class DQNAgent:
     """
     DQN Agent managing online network, frozen target network, epsilon-greedy policy,
     and Bellman loss optimization as specified in Lee et al. (2019).
+    Optional Member 2 upgrades (all off by default for paper parity):
+    - double_dqn: Double DQN target (online selects action, target evaluates)
+    - loss_type: "mse" (paper default) or "huber" (SmoothL1Loss)
+    - soft_tau: Polyak soft target update factor (> 0 enables soft updates every B steps)
+    - use_per: Prioritized Experience Replay buffer
     """
     def __init__(
         self,
@@ -27,8 +33,21 @@ class DQNAgent:
         batch_size: int = 32,
         update_interval_b: int = 10,
         target_sync_c: int = 1000,
-        device: str = "cpu"
+        device: str = "cpu",
+        double_dqn: bool = False,
+        loss_type: str = "mse",
+        soft_tau: float = 0.0,
+        use_per: bool = False,
+        per_alpha: float = 0.6,
+        per_beta_start: float = 0.4,
+        per_beta_frames: int = 10000
     ):
+        loss_key = loss_type.lower()
+        if loss_key not in ("mse", "huber"):
+            raise ValueError(f"Unsupported loss_type '{loss_type}'. Expected 'mse' or 'huber'.")
+        if not (0.0 <= soft_tau <= 1.0):
+            raise ValueError(f"soft_tau must be in [0.0, 1.0], got {soft_tau}.")
+
         self.gamma = gamma
         self.epsilon = 1.0
         self.epsilon_min = epsilon_min
@@ -39,13 +58,25 @@ class DQNAgent:
         self.target_sync_interval = update_interval_b * target_sync_c
         self.device = torch.device(device)
 
+        self.double_dqn = double_dqn
+        self.loss_type = loss_key
+        self.soft_tau = soft_tau
+        self.use_per = use_per
+        self.per_beta_start = per_beta_start
+        self.per_beta_frames = max(1, per_beta_frames)
+        self.last_mean_q = 0.0
+
         self.online_net = CNNDQNAgent().to(self.device)
         self.target_net = copy.deepcopy(self.online_net).to(self.device)
         self.target_net.eval()
 
         self.optimizer = optim.Adam(self.online_net.parameters(), lr=learning_rate)
-        self.loss_fn = nn.MSELoss()
-        self.replay_buffer = ReplayBuffer(capacity=buffer_capacity)
+        self.loss_fn = nn.MSELoss() if loss_key == "mse" else nn.SmoothL1Loss()
+
+        if use_per:
+            self.replay_buffer = PrioritizedReplayBuffer(capacity=buffer_capacity, alpha=per_alpha)
+        else:
+            self.replay_buffer = ReplayBuffer(capacity=buffer_capacity)
 
         self.total_steps = 0
 
@@ -83,16 +114,38 @@ class DQNAgent:
         if self.epsilon > self.epsilon_min:
             self.epsilon = max(self.epsilon_min, self.epsilon * self.epsilon_decay)
 
+    def _current_per_beta(self) -> float:
+        frac = min(1.0, self.total_steps / self.per_beta_frames)
+        return self.per_beta_start + frac * (1.0 - self.per_beta_start)
+
+    def _compute_targets(self, rewards: torch.Tensor, next_states: torch.Tensor) -> torch.Tensor:
+        with torch.no_grad():
+            if self.double_dqn:
+                # Double DQN: online network selects next action, target network evaluates it
+                next_actions = self.online_net(next_states).argmax(dim=1, keepdim=True)
+                q_next = self.target_net(next_states).gather(1, next_actions)
+            else:
+                # Vanilla DQN (Lee et al. Eq. 2)
+                q_next = self.target_net(next_states).max(dim=1, keepdim=True)[0]
+            return rewards + self.gamma * q_next
+
+    def soft_update_target(self, tau: float = None):
+        """Polyak averaging: theta* <- tau * theta + (1 - tau) * theta*."""
+        alpha = self.soft_tau if tau is None else tau
+        with torch.no_grad():
+            for target_param, online_param in zip(self.target_net.parameters(), self.online_net.parameters()):
+                target_param.data.copy_(alpha * online_param.data + (1.0 - alpha) * target_param.data)
+
     def train_step(self) -> float:
         """
         Performs one gradient descent step if buffer has enough samples and step matches B interval.
-        Syncs target network if step matches B * C interval.
+        Updates target network via hard copy every B * C steps (default) or Polyak soft update when soft_tau > 0.
         """
         self.total_steps += 1
         self.decay_epsilon()
 
-        # Target network update every B * C steps
-        if self.total_steps % self.target_sync_interval == 0:
+        # Hard target network update every B * C steps (disabled when Polyak soft update is active)
+        if self.soft_tau == 0.0 and self.total_steps % self.target_sync_interval == 0:
             self.target_net.load_state_dict(self.online_net.state_dict())
 
         # Parameter update every B steps
@@ -102,7 +155,17 @@ class DQNAgent:
         if len(self.replay_buffer) < self.batch_size:
             return 0.0
 
-        states, actions, rewards, next_states = self.replay_buffer.sample(self.batch_size)
+        if self.use_per:
+            beta = self._current_per_beta()
+            states, actions, rewards, next_states, indices, is_weights = self.replay_buffer.sample(
+                self.batch_size, beta=beta
+            )
+            is_weights = is_weights.to(self.device)
+        else:
+            states, actions, rewards, next_states = self.replay_buffer.sample(self.batch_size)
+            indices = None
+            is_weights = None
+
         states = states.to(self.device)
         actions = actions.to(self.device).unsqueeze(1)
         rewards = rewards.to(self.device).unsqueeze(1)
@@ -111,16 +174,28 @@ class DQNAgent:
         self.online_net.train()
         # Q(S, a; theta)
         q_pred = self.online_net(states).gather(1, actions)
+        self.last_mean_q = float(q_pred.detach().mean().item())
 
-        # Target: R + gamma * max_a' Q(S', a'; theta*)
-        with torch.no_grad():
-            q_next_max = self.target_net(next_states).max(dim=1, keepdim=True)[0]
-            q_target = rewards + self.gamma * q_next_max
+        # Target: R + gamma * Q_next
+        q_target = self._compute_targets(rewards, next_states)
 
-        loss = self.loss_fn(q_pred, q_target)
+        if self.loss_type == "mse":
+            per_sample_loss = F.mse_loss(q_pred, q_target, reduction="none")
+        else:
+            per_sample_loss = F.smooth_l1_loss(q_pred, q_target, reduction="none")
+
+        if self.use_per and is_weights is not None:
+            loss = (per_sample_loss * is_weights).mean()
+            td_errors = (q_target - q_pred).detach().cpu().numpy()
+            self.replay_buffer.update_priorities(indices, td_errors)
+        else:
+            loss = per_sample_loss.mean()
 
         self.optimizer.zero_grad()
         loss.backward()
         self.optimizer.step()
+
+        if self.soft_tau > 0.0:
+            self.soft_update_target()
 
         return float(loss.item())
