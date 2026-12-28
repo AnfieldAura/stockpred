@@ -1,6 +1,5 @@
 import os
 import pandas as pd
-import yfinance as yf
 from typing import List, Tuple
 
 
@@ -21,6 +20,7 @@ def fetch_stock_data(
         cached = pd.read_pickle(cache_file)
         return cached["close"], cached["volume"]
 
+    import yfinance as yf
     data = yf.download(tickers, start=start_date, end=end_date, auto_adjust=True, progress=False)
 
     if isinstance(data.columns, pd.MultiIndex):

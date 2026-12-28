@@ -76,6 +76,7 @@ class PortfolioBacktester:
         assert t_days == len(returns_history), "Mismatch between weights and returns lengths"
 
         daily_net_returns = []
+        daily_turnovers = []
         prev_weights = np.zeros_like(weights_history[0])
         trade_count = 0
 
@@ -84,7 +85,7 @@ class PortfolioBacktester:
             ret = returns_history[t]  # % returns, e.g. 1.5%
 
             # Turnover & transaction cost: zeta * sum(|w_t - w_{t-1}|)
-            turnover = np.sum(np.abs(w - prev_weights))
+            turnover = float(np.sum(np.abs(w - prev_weights)))
             cost = self.zeta * turnover * 100.0  # converted to % points
 
             # Gross portfolio return (%): sum(w * ret)
@@ -92,10 +93,12 @@ class PortfolioBacktester:
             net_ret = gross_ret - cost
 
             daily_net_returns.append(net_ret)
+            daily_turnovers.append(turnover)
             trade_count += int(turnover > 1e-6)
             prev_weights = w
 
         daily_net_returns = np.array(daily_net_returns)
+        avg_daily_turnover = float(np.mean(daily_turnovers)) if t_days > 0 else 0.0
 
         # Performance metrics
         mean_daily = float(np.mean(daily_net_returns))
@@ -115,5 +118,7 @@ class PortfolioBacktester:
             "annual_sharpe": annual_sharpe,
             "max_drawdown_pct": mdd,
             "avg_daily_return_pct": mean_daily,
+            "avg_daily_turnover": avg_daily_turnover,
+            "annual_turnover": avg_daily_turnover * 252.0,
             "total_days": t_days
         }
