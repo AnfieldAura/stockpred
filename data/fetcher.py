@@ -1,7 +1,41 @@
 import os
 import pandas as pd
 import yfinance as yf
-from typing import List, Tuple
+from typing import Dict, List, Tuple
+
+
+# Named ticker universe presets for reproducible experiments
+US_15: List[str] = [
+    "AAPL", "MSFT", "GOOGL", "AMZN", "META",
+    "NVDA", "JPM", "JNJ", "V", "PG",
+    "UNH", "HD", "BAC", "MA", "DIS",
+]
+
+US_TECH_EXTRA: List[str] = [
+    "TSLA", "AMD", "INTC", "AVGO", "QCOM",
+    "CRM", "ORCL", "NFLX", "ADBE", "CSCO",
+]
+
+INDIA_NIFTY_SAMPLE: List[str] = [
+    "RELIANCE.NS", "TCS.NS", "INFY.NS", "HDFCBANK.NS", "ICICIBANK.NS",
+    "SBIN.NS", "BHARTIARTL.NS", "ITC.NS", "WIPRO.NS", "HINDUNILVR.NS",
+    "MARUTI.NS", "M&M.NS", "BAJFINANCE.NS", "LT.NS", "SUNPHARMA.NS",
+]
+
+TICKER_PRESETS: Dict[str, List[str]] = {
+    "US_15": US_15,
+    "US_TECH_EXTRA": US_TECH_EXTRA,
+    "INDIA_NIFTY_SAMPLE": INDIA_NIFTY_SAMPLE,
+}
+
+
+def get_ticker_preset(name: str) -> List[str]:
+    """Returns a copy of a named ticker preset list."""
+    key = name.strip().upper()
+    if key not in TICKER_PRESETS:
+        valid = ", ".join(sorted(TICKER_PRESETS.keys()))
+        raise ValueError(f"Unknown ticker preset '{name}'. Available presets: {valid}")
+    return list(TICKER_PRESETS[key])
 
 
 def fetch_stock_data(
