@@ -1,9 +1,68 @@
 import os
 import json
+import time
+import threading
 import urllib.parse
+from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler
 import numpy as np
 import yfinance as yf
+
+
+class TTLCache:
+    """Thread-safe in-memory TTL cache with LRU eviction."""
+
+    def __init__(self, ttl_seconds: int = 600, max_size: int = 100):
+        self.ttl_seconds = ttl_seconds
+        self.max_size = max_size
+        self._lock = threading.Lock()
+        self._store: OrderedDict = OrderedDict()
+
+    def get(self, key: str):
+        now = time.monotonic()
+        with self._lock:
+            entry = self._store.get(key)
+            if entry is None:
+                return None
+            expires_at, value = entry
+            if now >= expires_at:
+                del self._store[key]
+                return None
+            self._store.move_to_end(key)
+            return value
+
+    def set(self, key: str, value) -> None:
+        now = time.monotonic()
+        with self._lock:
+            # Purge expired entries before evicting valid ones
+            expired = [k for k, (exp, _) in self._store.items() if now >= exp]
+            for k in expired:
+                del self._store[k]
+
+            if key in self._store:
+                self._store.move_to_end(key)
+            elif len(self._store) >= self.max_size:
+                self._store.popitem(last=False)
+
+            self._store[key] = (now + self.ttl_seconds, value)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._store.clear()
+
+    def __len__(self) -> int:
+        now = time.monotonic()
+        with self._lock:
+            expired = [k for k, (exp, _) in self._store.items() if now >= exp]
+            for k in expired:
+                del self._store[k]
+            return len(self._store)
+
+
+# In-memory cache: 10 minutes per ticker, max 100 entries
+CACHE_TTL_SECONDS = 600
+CACHE_MAX_ENTRIES = 100
+RESPONSE_CACHE = TTLCache(ttl_seconds=CACHE_TTL_SECONDS, max_size=CACHE_MAX_ENTRIES)
 
 # Load weights once on cold start
 WEIGHTS_PATH = os.path.join(os.path.dirname(__file__), "weights.npz")
@@ -554,6 +613,19 @@ class handler(BaseHTTPRequestHandler):
             ]
 
         try:
+            cache_key = ticker
+            cached_payload = RESPONSE_CACHE.get(cache_key)
+            if cached_payload is not None:
+                response_data = dict(cached_payload)
+                response_data["query"] = query
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("X-Cache", "HIT")
+                self.end_headers()
+                self.wfile.write(json.dumps(response_data).encode("utf-8"))
+                return
+
             df = yf.download(ticker, period="1y", interval="1d", progress=False, auto_adjust=True)
             if df.empty or len(df) < 32:
                 if ticker.endswith(".NS"):
@@ -702,9 +774,12 @@ class handler(BaseHTTPRequestHandler):
                 "chart_matrix": chart_mat.tolist()
             }
 
+            RESPONSE_CACHE.set(cache_key, dict(response_data))
+
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("X-Cache", "MISS")
             self.end_headers()
             self.wfile.write(json.dumps(response_data).encode("utf-8"))
 
