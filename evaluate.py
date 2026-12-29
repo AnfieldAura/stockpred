@@ -14,10 +14,12 @@ def evaluate_dqn(
     checkpoint_path="models/dqn_checkpoint.pt",
     test_start="2023-01-01",
     test_end="2023-12-31",
-    k_pct=20.0
+    k_pct=20.0,
+    verbose=True
 ):
-    print(f"Loading checkpoint from {checkpoint_path}...")
-    checkpoint = torch.load(checkpoint_path, weights_only=False)
+    if verbose:
+        print(f"Loading checkpoint from {checkpoint_path}...")
+    checkpoint = torch.load(checkpoint_path, weights_only=False, map_location="cpu")
     tickers = checkpoint.get("valid_tickers", ["AAPL", "MSFT", "GOOGL"])
     window_size = checkpoint.get("window_size", 32)
 
@@ -25,7 +27,8 @@ def evaluate_dqn(
     model.load_state_dict(checkpoint["online_net"])
     model.eval()
 
-    print(f"Fetching out-of-sample test data ({test_start} to {test_end}) for {len(tickers)} stocks...")
+    if verbose:
+        print(f"Fetching out-of-sample test data ({test_start} to {test_end}) for {len(tickers)} stocks...")
     close_raw, vol_raw = fetch_stock_data(tickers, test_start, test_end)
     close_df, vol_df = filter_liquid_stocks(close_raw, vol_raw)
     valid_tickers = list(close_df.columns)
@@ -46,8 +49,12 @@ def evaluate_dqn(
     actual_returns_hist = []
     correct_directional_predictions = 0
     total_active_predictions = 0
+    prev_actions = None
+    total_position_changes = 0
 
-    print(f"Evaluating across {eval_end_day - eval_start_day + 1} trading days...")
+    num_eval_days = eval_end_day - eval_start_day + 1
+    if verbose:
+        print(f"Evaluating across {num_eval_days} trading days...")
 
     with torch.no_grad():
         for t in range(eval_start_day, eval_end_day + 1):
@@ -67,6 +74,11 @@ def evaluate_dqn(
             # Map index: 0 -> +1 (Long), 1 -> 0 (Neutral), 2 -> -1 (Short)
             action_map = np.array([1.0, 0.0, -1.0])
             actions = action_map[action_indices]
+
+            # Track position changes (proxy for trades per stock per year, paper Table III)
+            if prev_actions is not None:
+                total_position_changes += int(np.sum(actions != prev_actions))
+            prev_actions = actions.copy()
 
             # 2. Top/Bottom K score: Q_Long - Q_Short
             scores = q_values[:, 0] - q_values[:, 2]
@@ -91,24 +103,65 @@ def evaluate_dqn(
                         correct_directional_predictions += 1
 
     acc = (correct_directional_predictions / max(1, total_active_predictions)) * 100.0
+    avg_trades_per_stock_yr = (
+        (total_position_changes / max(1, num_stocks)) * (252.0 / max(1, num_eval_days))
+    )
 
-    print("\n" + "=" * 65)
-    print(f"OUT-OF-SAMPLE EVALUATION RESULTS ({test_start} to {test_end})")
-    print("=" * 65)
-    print(f"Directional Prediction Accuracy (Acc): {acc:.2f}% (Total active signals: {total_active_predictions})")
+    if verbose:
+        print("\n" + "=" * 65)
+        print(f"OUT-OF-SAMPLE EVALUATION RESULTS ({test_start} to {test_end})")
+        print("=" * 65)
+        print(
+            f"Directional Prediction Accuracy (Acc): {acc:.2f}% "
+            f"(Total active signals: {total_active_predictions} | "
+            f"Avg trades/stock/yr: {avg_trades_per_stock_yr:.1f})"
+        )
 
+    results_by_fee = {}
     # Evaluate backtest under different transaction fees
-    for zeta_label, zeta in [("0.0% (No Fee)", 0.0), ("0.1%", 0.001), ("0.2%", 0.002)]:
+    for zeta_key, zeta_label, zeta in [
+        ("0.0%", "0.0% (No Fee)", 0.0),
+        ("0.1%", "0.1%", 0.001),
+        ("0.2%", "0.2%", 0.002),
+    ]:
         bt = PortfolioBacktester(transaction_cost_zeta=zeta)
         res_neu = bt.simulate(neu_weights_hist, actual_returns_hist)
         res_tb = bt.simulate(topbot_weights_hist, actual_returns_hist)
+        results_by_fee[zeta_key] = {
+            "market_neutral": res_neu,
+            "top_bottom_k": res_tb,
+        }
 
-        print(f"\n--- Transaction Cost: {zeta_label} ---")
-        print(f"  [Market Neutral Portfolio]:")
-        print(f"    Annual Return: {res_neu['annual_return_pct']:6.2f}% | Sharpe: {res_neu['annual_sharpe']:5.2f} | MDD: {res_neu['max_drawdown_pct']:6.2f}%")
-        print(f"  [Top/Bottom {k_pct:.0f}% Portfolio]:")
-        print(f"    Annual Return: {res_tb['annual_return_pct']:6.2f}% | Sharpe: {res_tb['annual_sharpe']:5.2f} | MDD: {res_tb['max_drawdown_pct']:6.2f}%")
-    print("=" * 65)
+        if verbose:
+            print(f"\n--- Transaction Cost: {zeta_label} ---")
+            print(f"  [Market Neutral Portfolio]:")
+            print(
+                f"    Annual Return: {res_neu['annual_return_pct']:6.2f}% | "
+                f"Sharpe: {res_neu['annual_sharpe']:5.2f} | "
+                f"MDD: {res_neu['max_drawdown_pct']:6.2f}% | "
+                f"Daily Turnover: {res_neu['avg_daily_turnover']:.3f}"
+            )
+            print(f"  [Top/Bottom {k_pct:.0f}% Portfolio]:")
+            print(
+                f"    Annual Return: {res_tb['annual_return_pct']:6.2f}% | "
+                f"Sharpe: {res_tb['annual_sharpe']:5.2f} | "
+                f"MDD: {res_tb['max_drawdown_pct']:6.2f}% | "
+                f"Daily Turnover: {res_tb['avg_daily_turnover']:.3f}"
+            )
+    if verbose:
+        print("=" * 65)
+
+    return {
+        "checkpoint_path": checkpoint_path,
+        "test_start": test_start,
+        "test_end": test_end,
+        "k_pct": k_pct,
+        "num_eval_days": num_eval_days,
+        "directional_acc_pct": acc,
+        "total_active_predictions": total_active_predictions,
+        "avg_trades_per_stock_yr": avg_trades_per_stock_yr,
+        "results_by_fee": results_by_fee,
+    }
 
 
 if __name__ == "__main__":

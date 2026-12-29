@@ -31,7 +31,11 @@ class TestPortfolioBacktester(unittest.TestCase):
         self.assertIn("annual_return_pct", results)
         self.assertIn("annual_sharpe", results)
         self.assertIn("max_drawdown_pct", results)
+        self.assertIn("avg_daily_turnover", results)
+        self.assertIn("annual_turnover", results)
         self.assertGreater(results["annual_return_pct"], 0.0)
+        # Day 0 turnover = |0.5 - 0| + |-0.5 - 0| = 1.0, Day 1 turnover = 0.0 -> avg = 0.5
+        self.assertAlmostEqual(results["avg_daily_turnover"], 0.5, places=6)
 
 
 if __name__ == "__main__":
