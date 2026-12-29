@@ -815,6 +815,17 @@
 
     .loading-state { text-align: center; color: var(--text-muted); padding: 3rem 1rem; font-size: 0.95rem; }
     .error-state { color: var(--red); padding: 1.5rem; text-align: center; font-size: 0.9rem; background: var(--red-bg); border-radius: 8px; }
+    .disclaimer-footer {
+      max-width: 1440px;
+      width: 96%;
+      margin: 0 auto 1.25rem auto;
+      padding: 0.65rem 1rem;
+      border-top: 1px solid var(--border);
+      text-align: center;
+      font-size: 0.74rem;
+      line-height: 1.45;
+      color: var(--text-muted);
+    }
   </style>
 </head>
 <body>
@@ -1024,6 +1035,10 @@
   <main class="main-workspace" id="mainWorkspace">
     <div class="loading-state">Initializing real-time market data &amp; AI model...</div>
   </main>
+
+  <footer class="disclaimer-footer" role="contentinfo">
+    <strong>Educational Purposes Only:</strong> Predictions, <code>Q_L &minus; Q_S</code> signal strength values, and backtest metrics are research demonstrations and not financial or investment advice.
+  </footer>
 
   <script>
     const CONFIG_STORAGE_KEY = 'stockpred_user_config_v1';
@@ -1835,7 +1850,7 @@
                   <span class="symbol-exchange">&bull; ${escapeHtml(data.exchange)}</span>
                 </div>
                 <div class="ai-signal-badge ${badgeClass}">
-                  ${badgeIcon} AI: ${escapeHtml(data.action)} (${Math.round(data.signal_strength * 100)}% Confidence)
+                  ${badgeIcon} AI: ${escapeHtml(data.action)} (Signal Strength: ${Number(data.signal_strength).toFixed(2)})
                 </div>
               </div>
             </div>

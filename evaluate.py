@@ -1,4 +1,7 @@
 import argparse
+import json
+from typing import List, Optional
+
 import numpy as np
 import pandas as pd
 import torch
@@ -10,13 +13,25 @@ from data.fetcher import fetch_stock_data, filter_liquid_stocks
 from data.preprocessor import compute_bounded_returns
 
 
+DEFAULT_ZETAS = [0.0, 0.001, 0.002, 0.003]
+
+
 def evaluate_dqn(
     checkpoint_path="models/dqn_checkpoint.pt",
     test_start="2023-01-01",
     test_end="2023-12-31",
     k_pct=20.0,
+    risk_free_rate_annual=0.0,
+    min_signal_tau=0.0,
+    zscore_sims=0,
+    zetas: Optional[List[float]] = None,
+    seed: int = 42,
+    output_json: Optional[str] = None,
     verbose=True
 ):
+    if zetas is None:
+        zetas = list(DEFAULT_ZETAS)
+
     if verbose:
         print(f"Loading checkpoint from {checkpoint_path}...")
     checkpoint = torch.load(checkpoint_path, weights_only=False, map_location="cpu")
@@ -83,9 +98,20 @@ def evaluate_dqn(
             # 2. Top/Bottom K score: Q_Long - Q_Short
             scores = q_values[:, 0] - q_values[:, 2]
 
+            # Optional turnover-cutting threshold: |Q_L - Q_S| > tau
+            effective_actions = (
+                np.where(np.abs(scores) > min_signal_tau, actions, 0.0)
+                if min_signal_tau > 0.0
+                else actions
+            )
+
             # Compute portfolio weights
-            w_neu = PortfolioBacktester.construct_market_neutral_weights(actions)
-            w_topbot = PortfolioBacktester.construct_top_bottom_k_weights(scores, k_pct=k_pct)
+            w_neu = PortfolioBacktester.construct_market_neutral_weights(
+                actions, scores=scores, min_signal_tau=min_signal_tau
+            )
+            w_topbot = PortfolioBacktester.construct_top_bottom_k_weights(
+                scores, k_pct=k_pct, min_signal_tau=min_signal_tau
+            )
 
             neu_weights_hist.append(w_neu)
             topbot_weights_hist.append(w_topbot)
@@ -93,9 +119,9 @@ def evaluate_dqn(
             actual_ret = returns_mat[t, :]
             actual_returns_hist.append(actual_ret)
 
-            # Directional accuracy (ignoring Neutral actions, paper Section IV-B)
+            # Directional accuracy (ignoring Neutral / filtered actions, paper Section IV-B)
             for c in range(num_stocks):
-                act = actions[c]
+                act = effective_actions[c]
                 ret = actual_ret[c]
                 if act != 0 and not np.isnan(ret):
                     total_active_predictions += 1
@@ -107,24 +133,45 @@ def evaluate_dqn(
         (total_position_changes / max(1, num_stocks)) * (252.0 / max(1, num_eval_days))
     )
 
+    summary = {
+        "checkpoint": checkpoint_path,
+        "checkpoint_path": checkpoint_path,
+        "test_start": test_start,
+        "test_end": test_end,
+        "num_stocks": num_stocks,
+        "num_eval_days": num_eval_days,
+        "k_pct": k_pct,
+        "risk_free_rate_annual": risk_free_rate_annual,
+        "min_signal_tau": min_signal_tau,
+        "zscore_sims": zscore_sims,
+        "accuracy_pct": acc,
+        "directional_acc_pct": acc,
+        "total_active_predictions": total_active_predictions,
+        "avg_trades_per_stock_yr": avg_trades_per_stock_yr,
+        "results": {},
+        "results_by_fee": {}
+    }
+
     if verbose:
-        print("\n" + "=" * 65)
+        print("\n" + "=" * 78)
         print(f"OUT-OF-SAMPLE EVALUATION RESULTS ({test_start} to {test_end})")
-        print("=" * 65)
+        print("=" * 78)
         print(
             f"Directional Prediction Accuracy (Acc): {acc:.2f}% "
             f"(Total active signals: {total_active_predictions} | "
             f"Avg trades/stock/yr: {avg_trades_per_stock_yr:.1f})"
         )
+        print(f"Risk-Free Rate (annual): {risk_free_rate_annual * 100:.2f}% | Min Signal Tau: {min_signal_tau}")
 
-    results_by_fee = {}
+    results_by_fee = summary["results_by_fee"]
     # Evaluate backtest under different transaction fees
-    for zeta_key, zeta_label, zeta in [
-        ("0.0%", "0.0% (No Fee)", 0.0),
-        ("0.1%", "0.1%", 0.001),
-        ("0.2%", "0.2%", 0.002),
-    ]:
-        bt = PortfolioBacktester(transaction_cost_zeta=zeta)
+    for zeta in zetas:
+        zeta_key = f"{zeta * 100:.1f}%"
+        zeta_label = f"{zeta_key} (No Fee)" if zeta == 0.0 else zeta_key
+        bt = PortfolioBacktester(
+            transaction_cost_zeta=zeta,
+            risk_free_rate_annual=risk_free_rate_annual
+        )
         res_neu = bt.simulate(neu_weights_hist, actual_returns_hist)
         res_tb = bt.simulate(topbot_weights_hist, actual_returns_hist)
         results_by_fee[zeta_key] = {
@@ -132,36 +179,67 @@ def evaluate_dqn(
             "top_bottom_k": res_tb,
         }
 
+        z_neu = None
+        z_tb = None
+        if zscore_sims > 0:
+            z_neu = bt.monte_carlo_zscore(
+                res_neu["annual_return_pct"],
+                actual_returns_hist,
+                k_pct=k_pct,
+                num_sims=zscore_sims,
+                mode="market_neutral",
+                seed=seed
+            )
+            z_tb = bt.monte_carlo_zscore(
+                res_tb["annual_return_pct"],
+                actual_returns_hist,
+                k_pct=k_pct,
+                num_sims=zscore_sims,
+                mode="top_bottom_k",
+                seed=seed
+            )
+            res_neu["z_score"] = z_neu["z_score"]
+            res_neu["z_p_value"] = z_neu["p_value"]
+            res_tb["z_score"] = z_tb["z_score"]
+            res_tb["z_p_value"] = z_tb["p_value"]
+
+        summary["results"][str(zeta)] = {
+            "market_neutral": res_neu,
+            "top_bottom_k": res_tb
+        }
+
         if verbose:
             print(f"\n--- Transaction Cost: {zeta_label} ---")
-            print(f"  [Market Neutral Portfolio]:")
+            neu_extra = (
+                f" | Z: {z_neu['z_score']:+5.2f} (p={z_neu['p_value']:.4f})"
+                if z_neu is not None else ""
+            )
+            tb_extra = (
+                f" | Z: {z_tb['z_score']:+5.2f} (p={z_tb['p_value']:.4f})"
+                if z_tb is not None else ""
+            )
+            print("  [Market Neutral Portfolio]:")
             print(
-                f"    Annual Return: {res_neu['annual_return_pct']:6.2f}% | "
-                f"Sharpe: {res_neu['annual_sharpe']:5.2f} | "
-                f"MDD: {res_neu['max_drawdown_pct']:6.2f}% | "
-                f"Daily Turnover: {res_neu['avg_daily_turnover']:.3f}"
+                f"    AR: {res_neu['annual_return_pct']:6.2f}% | SR: {res_neu['annual_sharpe']:5.2f} | "
+                f"MDD: {res_neu['max_drawdown_pct']:6.2f}% | TR#: {res_neu['avg_trades_per_stock_per_year']:6.1f} | "
+                f"Cor: {res_neu['market_correlation']:+5.2f}{neu_extra}"
             )
             print(f"  [Top/Bottom {k_pct:.0f}% Portfolio]:")
             print(
-                f"    Annual Return: {res_tb['annual_return_pct']:6.2f}% | "
-                f"Sharpe: {res_tb['annual_sharpe']:5.2f} | "
-                f"MDD: {res_tb['max_drawdown_pct']:6.2f}% | "
-                f"Daily Turnover: {res_tb['avg_daily_turnover']:.3f}"
+                f"    AR: {res_tb['annual_return_pct']:6.2f}% | SR: {res_tb['annual_sharpe']:5.2f} | "
+                f"MDD: {res_tb['max_drawdown_pct']:6.2f}% | TR#: {res_tb['avg_trades_per_stock_per_year']:6.1f} | "
+                f"Cor: {res_tb['market_correlation']:+5.2f}{tb_extra}"
             )
     if verbose:
-        print("=" * 65)
+        print("=" * 78)
 
-    return {
-        "checkpoint_path": checkpoint_path,
-        "test_start": test_start,
-        "test_end": test_end,
-        "k_pct": k_pct,
-        "num_eval_days": num_eval_days,
-        "directional_acc_pct": acc,
-        "total_active_predictions": total_active_predictions,
-        "avg_trades_per_stock_yr": avg_trades_per_stock_yr,
-        "results_by_fee": results_by_fee,
-    }
+    if output_json:
+        with open(output_json, "w", encoding="utf-8") as f:
+            json.dump(summary, f, indent=2)
+        if verbose:
+            print(f"Saved evaluation summary to {output_json}")
+
+    return summary
 
 
 if __name__ == "__main__":
@@ -170,6 +248,27 @@ if __name__ == "__main__":
     parser.add_argument("--start", type=str, default="2023-01-01")
     parser.add_argument("--end", type=str, default="2023-12-31")
     parser.add_argument("--k", type=float, default=20.0)
+    parser.add_argument("--rf", "--risk-free-rate", dest="rf", type=float, default=0.0,
+                        help="Annualized risk-free rate as decimal (e.g. 0.04 for 4%%)")
+    parser.add_argument("--min-signal-tau", type=float, default=0.0,
+                        help="Turnover-cutting threshold: keep only signals with |Q_L - Q_S| > tau")
+    parser.add_argument("--zscore-sims", type=int, default=0,
+                        help="Number of Monte Carlo random-portfolio simulations for Z-score test (0 disables)")
+    parser.add_argument("--zetas", type=float, nargs="+", default=DEFAULT_ZETAS,
+                        help="Transaction cost levels to evaluate (default: 0.0 0.001 0.002 0.003)")
+    parser.add_argument("--seed", type=int, default=42, help="Random seed for Monte Carlo Z-score")
+    parser.add_argument("--output-json", type=str, default=None, help="Optional path to save JSON results")
     args = parser.parse_args()
 
-    evaluate_dqn(args.checkpoint, args.start, args.end, args.k)
+    evaluate_dqn(
+        checkpoint_path=args.checkpoint,
+        test_start=args.start,
+        test_end=args.end,
+        k_pct=args.k,
+        risk_free_rate_annual=args.rf,
+        min_signal_tau=args.min_signal_tau,
+        zscore_sims=args.zscore_sims,
+        zetas=args.zetas,
+        seed=args.seed,
+        output_json=args.output_json
+    )
