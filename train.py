@@ -1,3 +1,4 @@
+import csv
 import os
 import time
 import random
@@ -23,6 +24,19 @@ DEFAULT_TICKERS = [
     "NVDA", "JPM", "JNJ", "V", "PG",
     "UNH", "HD", "BAC", "MA", "DIS"
 ]
+
+CSV_LOG_FIELDS = ["step", "avg_loss", "epsilon", "mean_q", "buffer_size"]
+
+
+def init_csv_logger(log_path: str):
+    """Creates parent directories and writes CSV header for training metrics."""
+    parent = os.path.dirname(log_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    log_file = open(log_path, mode="w", newline="", encoding="utf-8")
+    writer = csv.DictWriter(log_file, fieldnames=CSV_LOG_FIELDS)
+    writer.writeheader()
+    return log_file, writer
 
 
 def set_seed(seed: int):
@@ -100,12 +114,22 @@ def train_dqn(
     target_c=1000,
     device="auto",
     save_path="models/dqn_checkpoint.pt",
-    verbose=True
+    verbose=True,
+    double_dqn=False,
+    loss_type="mse",
+    soft_tau=0.0,
+    use_per=False,
+    per_alpha=0.6,
+    per_beta_start=0.4,
+    log_path="",
+    log_interval=2000,
 ):
+    if seed is not None:
+        set_seed(seed)
+
     if tickers is None:
         tickers = DEFAULT_TICKERS
 
-    set_seed(seed)
     resolved_device = resolve_device(device)
 
     prices, vols, returns, vol_std, downside_std, valid_tickers = prepare_dataset(
@@ -147,15 +171,25 @@ def train_dqn(
         batch_size=batch_size,
         update_interval_b=update_b,
         target_sync_c=target_c,
-        device=resolved_device
+        device=resolved_device,
+        double_dqn=double_dqn,
+        loss_type=loss_type,
+        soft_tau=soft_tau,
+        use_per=use_per,
+        per_alpha=per_alpha,
+        per_beta_start=per_beta_start,
+        per_beta_frames=total_steps
     )
 
     if verbose:
         sched_str = f"linear({eps_schedule:.2f} -> {epsilon_decay_steps} steps)" if epsilon_decay_steps else "exp(0.99999)"
         print(
             f"\nStarting DQN Training | steps={total_steps:,} | reward={reward_mode} | "
-            f"P={penalty_p} | lam={risk_lambda} | eps={sched_str} | seed={seed} | device={resolved_device}"
+            f"P={penalty_p} | lam={risk_lambda} | eps={sched_str} | seed={seed} | device={resolved_device} | "
+            f"DoubleDQN={double_dqn} | Loss={loss_type} | SoftTau={soft_tau} | PER={use_per}"
         )
+
+    log_file, log_writer = init_csv_logger(log_path) if log_path else (None, None)
 
     save_dir = os.path.dirname(save_path)
     if save_dir:
@@ -163,64 +197,82 @@ def train_dqn(
 
     start_time = time.time()
     running_loss = 0.0
+    running_q = 0.0
     loss_count = 0
     last_avg_loss = 0.0
 
-    for step in range(1, total_steps + 1):
-        # 1. Random stock c and random time t
-        c = random.randint(0, num_stocks - 1)
-        t = random.randint(min_t, max_t)
+    try:
+        for step in range(1, total_steps + 1):
+            # 1. Random stock c and random time t
+            c = random.randint(0, num_stocks - 1)
+            t = random.randint(min_t, max_t)
 
-        # 2. Next-day return L^c_t and strictly causal risk metric
-        l_return = float(returns[t, c])
-        if np.isnan(l_return):
-            continue
-
-        risk_metric = None
-        if reward_mode == "vol_scaled":
-            risk_metric = float(vol_std[t, c])
-            if np.isnan(risk_metric):
-                continue
-        elif reward_mode == "downside":
-            risk_metric = float(downside_std[t, c])
-            if np.isnan(risk_metric):
+            # 2. Next-day return L^c_t and strictly causal risk metric
+            l_return = float(returns[t, c])
+            if np.isnan(l_return):
                 continue
 
-        # 3. Extract states S_{t-1}, S_t, S_{t+1}
-        s_prev = build_chart_tensor(prices[t - window_size : t, c], vols[t - window_size : t, c], window_size)
-        s_curr = build_chart_tensor(prices[t - window_size + 1 : t + 1, c], vols[t - window_size + 1 : t + 1, c], window_size)
-        s_next = build_chart_tensor(prices[t - window_size + 2 : t + 2, c], vols[t - window_size + 2 : t + 2, c], window_size)
+            risk_metric = None
+            if reward_mode == "vol_scaled":
+                risk_metric = float(vol_std[t, c])
+                if np.isnan(risk_metric):
+                    continue
+            elif reward_mode == "downside":
+                risk_metric = float(downside_std[t, c])
+                if np.isnan(risk_metric):
+                    continue
 
-        # 4. Actions with epsilon-greedy behavior policy (Algorithm 1)
-        a_prev = agent.select_action_idx(s_prev, use_epsilon=True)
-        a_curr = agent.select_action_idx(s_curr, use_epsilon=True)
+            # 3. Extract states S_{t-1}, S_t, S_{t+1}
+            s_prev = build_chart_tensor(prices[t - window_size : t, c], vols[t - window_size : t, c], window_size)
+            s_curr = build_chart_tensor(prices[t - window_size + 1 : t + 1, c], vols[t - window_size + 1 : t + 1, c], window_size)
+            s_next = build_chart_tensor(prices[t - window_size + 2 : t + 2, c], vols[t - window_size + 2 : t + 2, c], window_size)
 
-        # 5. Compute reward r^c_t
-        reward = agent.compute_reward(a_curr, a_prev, l_return, risk_metric=risk_metric)
+            # 4. Actions with epsilon-greedy behavior policy (Algorithm 1)
+            a_prev = agent.select_action_idx(s_prev, use_epsilon=True)
+            a_curr = agent.select_action_idx(s_curr, use_epsilon=True)
 
-        # 6. Push experience (s_curr, a_curr, reward, s_next) into buffer
-        agent.replay_buffer.push(s_curr.squeeze(0), a_curr, reward, s_next.squeeze(0))
+            # 5. Compute reward r^c_t
+            reward = agent.compute_reward(a_curr, a_prev, l_return, risk_metric=risk_metric)
 
-        # 7. Train step
-        loss = agent.train_step()
-        if loss > 0.0:
-            running_loss += loss
-            loss_count += 1
+            # 6. Push experience (s_curr, a_curr, reward, s_next) into buffer
+            agent.replay_buffer.push(s_curr.squeeze(0), a_curr, reward, s_next.squeeze(0))
 
-        # Periodic logging
-        if step % 2000 == 0 or step == total_steps:
-            last_avg_loss = running_loss / max(1, loss_count)
-            if verbose:
-                print(
-                    f"Step {step:6d}/{total_steps} | Loss: {last_avg_loss:.5f} | "
-                    f"Epsilon: {agent.epsilon:.4f} | Buffer: {len(agent.replay_buffer)}"
-                )
-            running_loss = 0.0
-            loss_count = 0
+            # 7. Train step
+            loss = agent.train_step()
+            if loss > 0.0:
+                running_loss += loss
+                running_q += agent.last_mean_q
+                loss_count += 1
+
+            # Periodic logging
+            if step % log_interval == 0 or step == total_steps:
+                last_avg_loss = running_loss / max(1, loss_count)
+                mean_q = running_q / max(1, loss_count)
+                buf_len = len(agent.replay_buffer)
+                if verbose:
+                    print(
+                        f"Step {step:6d}/{total_steps} | Loss: {last_avg_loss:.5f} | "
+                        f"MeanQ: {mean_q:.4f} | Epsilon: {agent.epsilon:.4f} | Buffer: {buf_len}"
+                    )
+                if log_writer is not None:
+                    log_writer.writerow({
+                        "step": step,
+                        "avg_loss": round(last_avg_loss, 6),
+                        "epsilon": round(agent.epsilon, 6),
+                        "mean_q": round(mean_q, 6),
+                        "buffer_size": buf_len
+                    })
+                    log_file.flush()
+                running_loss = 0.0
+                running_q = 0.0
+                loss_count = 0
+    finally:
+        if log_file is not None:
+            log_file.close()
 
     elapsed = time.time() - start_time
 
-    # Save trained checkpoint (preserving all keys expected by evaluate.py and export_weights.py)
+    # Save trained checkpoint (preserving all keys expected by evaluate.py, export_weights.py, M1, and M2)
     torch.save({
         "online_net": agent.online_net.state_dict(),
         "valid_tickers": valid_tickers,
@@ -234,6 +286,29 @@ def train_dqn(
         "total_steps": total_steps,
         "train_start": start_date,
         "train_end": end_date,
+        "config": {
+            "total_steps": total_steps,
+            "learning_rate": learning_rate,
+            "gamma": gamma,
+            "penalty_p": penalty_p,
+            "reward_mode": reward_mode,
+            "risk_lambda": risk_lambda,
+            "vol_eps": vol_eps,
+            "eps_schedule": eps_schedule,
+            "buffer_capacity": buffer_capacity,
+            "batch_size": batch_size,
+            "update_b": update_b,
+            "target_c": target_c,
+            "double_dqn": double_dqn,
+            "loss_type": loss_type,
+            "soft_tau": soft_tau,
+            "use_per": use_per,
+            "per_alpha": per_alpha,
+            "per_beta_start": per_beta_start,
+            "seed": seed,
+            "start_date": start_date,
+            "end_date": end_date
+        }
     }, save_path)
 
     if verbose:
@@ -262,6 +337,14 @@ if __name__ == "__main__":
     parser.add_argument("--end", type=str, default="2022-12-31", help="Training end date")
     parser.add_argument("--save-path", type=str, default="models/dqn_checkpoint.pt", help="Output checkpoint path")
     parser.add_argument("--device", type=str, default="auto", help="Device: auto, cpu, or cuda")
+    parser.add_argument("--double-dqn", action="store_true", help="Enable Double DQN target calculation")
+    parser.add_argument("--loss", type=str, default="mse", choices=["mse", "huber"], help="TD loss function")
+    parser.add_argument("--soft-tau", type=float, default=0.0, help="Polyak soft target update factor (>0 enables)")
+    parser.add_argument("--per", action="store_true", help="Enable Prioritized Experience Replay")
+    parser.add_argument("--per-alpha", type=float, default=0.6, help="PER prioritization exponent alpha")
+    parser.add_argument("--per-beta-start", type=float, default=0.4, help="PER initial IS exponent beta")
+    parser.add_argument("--log-path", type=str, default="", help="Optional CSV path for training metrics")
+    parser.add_argument("--log-interval", type=int, default=2000, help="Steps between console/CSV logs")
     args = parser.parse_args()
 
     train_dqn(
@@ -277,4 +360,12 @@ if __name__ == "__main__":
         seed=args.seed,
         device=args.device,
         save_path=args.save_path,
+        double_dqn=args.double_dqn,
+        loss_type=args.loss,
+        soft_tau=args.soft_tau,
+        use_per=args.per,
+        per_alpha=args.per_alpha,
+        per_beta_start=args.per_beta_start,
+        log_path=args.log_path,
+        log_interval=args.log_interval,
     )
